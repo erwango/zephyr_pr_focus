@@ -1,6 +1,6 @@
 const API_URL = "https://api.github.com/graphql";
 const REFRESH_INTERVAL = 20 * 60 * 1000;
-const REPOSITORIES = ["zephyrproject-rtos/zephyr", "zephyrproject-rtos/hal_stm32"];
+const ORGANIZATION = "zephyrproject-rtos";
 const ACTIVE_LOGIN_KEY = "pr-focus-active-login";
 const SEEN_PREFIX = "pr-focus-seen:";
 const TOKEN_PREFIX = "pr-focus-token:";
@@ -103,20 +103,15 @@ async function getViewer(token) {
 }
 
 function buildSearchSpecs(login) {
-  const searches = [];
-  REPOSITORIES.forEach((repository, repoIndex) => {
-    [
-      ["assigned", `assignee:${login}`],
-      ["authored", `author:${login}`],
-      ["review", `review-requested:${login}`],
-    ].forEach(([kind, qualifier]) => {
-      const alias = `s${repoIndex}_${kind}`;
-      const search = `repo:${repository} is:open is:pr ${qualifier}`;
-      searches.push({ alias, search, after: null });
-    });
-  });
-
-  return searches;
+  return [
+    ["assigned", `assignee:${login}`],
+    ["authored", `author:${login}`],
+    ["review", `review-requested:${login}`],
+  ].map(([alias, qualifier]) => ({
+    alias,
+    search: `org:${ORGANIZATION} is:open is:pr ${qualifier}`,
+    after: null,
+  }));
 }
 
 function buildSearchQuery(searches) {
@@ -543,7 +538,7 @@ async function refreshDashboard({ force = false } = {}) {
     renderPullRequests(actionable);
     hideStatus();
     if (search.overLimit) {
-      showStatus("PR results limited", "At least one search returned more than 100 matches.");
+      showStatus("PR results limited", "GitHub capped a search at 1,000 results; some PRs may be missing.");
     }
     lastRefreshAt = Date.now();
     localStorage.setItem(`pr-focus-last-refresh:${activeLogin}`, String(lastRefreshAt));

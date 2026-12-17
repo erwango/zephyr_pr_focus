@@ -1,15 +1,18 @@
 # Zephyr PR focus
 
-A static, browser-only dashboard for open pull requests in `zephyrproject-rtos/zephyr`
-and `zephyrproject-rtos/hal_stm32`. GitHub Pages serves the app; each user connects
-with their own read-only GitHub token. The app does not require a fork or a backend.
+A static, browser-only dashboard for open pull requests across all repositories
+in the `zephyrproject-rtos` organization. GitHub Pages serves the app; each user
+connects with their own read-only GitHub token. The app does not require a fork
+or a backend.
 
 ## GitHub access
 
-Create a fine-grained personal access token with access to both repositories and
-**Pull requests: Read-only**, **Checks: Read-only**, and **Commit statuses:
-Read-only** permissions. Repository metadata is required and is granted
-automatically. Enter the token in the dashboard once; it is stored in that
+Create a fine-grained personal access token with **Resource owner:
+zephyrproject-rtos**, **All repositories** access, and **Pull requests:
+Read-only**, **Checks: Read-only**, and **Commit statuses: Read-only**
+permissions. Repository metadata is required and is granted automatically.
+The token only grants access to repositories your GitHub account can access.
+Enter the token in the dashboard once; it is stored in that
 browser's local storage, not on the dashboard server, and sent only to
 `api.github.com`. Other users' browsers have separate local storage. Anyone with
 access to the same browser profile or an extension that can read this site can
@@ -29,7 +32,8 @@ for general PR conversation comments, so those are only a signal. A `+` on a
 thread count means the API returned a partial thread/comment list. A
 `REVIEW_REQUIRED` decision does not reveal which person or exact approval count
 is still needed; the dashboard flags it only when the signed-in user is assigned
-or requested.
+or requested. GitHub search is capped at 1,000 results per query; the dashboard
+shows a warning if a search reaches that limit.
 
 ## Deployment
 
