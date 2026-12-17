@@ -6,6 +6,7 @@ const SEEN_PREFIX = "pr-focus-seen:";
 const TOKEN_PREFIX = "pr-focus-token:";
 const THRESHOLD_PREFIX = "pr-focus-threshold:";
 const EXPIRY_PREFIX = "pr-focus-expiry:";
+const ASSIGNED_BUCKETS = ["Reply", "Approval", "Re-review", "Initial review"];
 
 const elements = {
   dashboard: document.querySelector("#dashboard"),
@@ -430,8 +431,20 @@ function getSignals(pullRequest, login, seen) {
 }
 
 function priority(pr) {
-  const order = ["Merge conflict", "CI failed", "Changes requested", "Reply", "Initial review", "Re-review", "Approval", "Updated"];
+  const order = ["Merge conflict", "CI failed", "Changes requested", ...ASSIGNED_BUCKETS, "Updated"];
   return Math.min(...pr.actions.map((action) => order.findIndex((item) => action.startsWith(item))));
+}
+
+function groupAssignedPullRequests(pullRequests) {
+  const buckets = ASSIGNED_BUCKETS.map((label) => ({ label, pullRequests: [] }));
+  for (const pullRequest of pullRequests) {
+    const bucket = buckets.find(({ label }) => pullRequest.actions.includes(label));
+    if (!bucket) {
+      throw new Error(`No assigned action bucket for ${pullRequest.key}`);
+    }
+    bucket.pullRequests.push(pullRequest);
+  }
+  return buckets;
 }
 
 function actionClass(action) {
@@ -473,7 +486,7 @@ function markAsSeen(pullRequest) {
   renderPullRequests(latestPullRequests);
 }
 
-function makePullRequestCard(pullRequest) {
+function makePullRequestCard(pullRequest, bucketLabel = null) {
   const card = document.createElement("article");
   card.className = "pr-card";
 
@@ -527,7 +540,9 @@ function makePullRequestCard(pullRequest) {
 
   const actions = document.createElement("div");
   actions.className = "pr-actions";
-  pullRequest.actions.forEach((action) => actions.append(makeAction(action)));
+  pullRequest.actions
+    .filter((action) => action !== bucketLabel)
+    .forEach((action) => actions.append(makeAction(action)));
   card.append(main, actions);
   return card;
 }
@@ -550,8 +565,23 @@ function renderPullRequests(pullRequests) {
   const assigned = pullRequests.filter((pullRequest) => !pullRequest.authored);
   const authored = pullRequests.filter((pullRequest) => pullRequest.authored);
   const actionableCount = pullRequests.filter((pullRequest) => pullRequest.actions.length > 0).length;
-  elements.assignedList.replaceChildren(...assigned.map(makePullRequestCard));
-  elements.authoredList.replaceChildren(...authored.map(makePullRequestCard));
+  const buckets = groupAssignedPullRequests(assigned)
+    .filter((bucket) => bucket.pullRequests.length > 0)
+    .map((bucket) => {
+      const section = document.createElement("section");
+      section.className = "assigned-bucket";
+      const heading = document.createElement("h3");
+      heading.textContent = bucket.label;
+      const list = document.createElement("div");
+      list.className = "pull-requests";
+      list.append(...bucket.pullRequests.map((pullRequest) =>
+        makePullRequestCard(pullRequest, bucket.label)
+      ));
+      section.append(heading, list);
+      return section;
+    });
+  elements.assignedList.replaceChildren(...buckets);
+  elements.authoredList.replaceChildren(...authored.map((pullRequest) => makePullRequestCard(pullRequest)));
   elements.count.textContent = String(actionableCount);
   elements.dashboard.hidden = false;
   updateFavicon(actionableCount);

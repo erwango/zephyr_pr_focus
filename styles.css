@@ -171,6 +171,17 @@ h1 {
   font-weight: 650;
 }
 
+.assigned-bucket {
+  margin-top: 20px;
+}
+
+.assigned-bucket h3 {
+  margin: 0 0 9px;
+  color: #536159;
+  font-size: 12px;
+  font-weight: 620;
+}
+
 .merge-details {
   display: flex;
   flex-wrap: wrap;

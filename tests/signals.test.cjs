@@ -21,7 +21,7 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
-vm.runInContext(`${source}\nglobalThis.signals = getSignals; globalThis.searchSpecs = buildSearchSpecs;`, sandbox);
+vm.runInContext(`${source}\nglobalThis.signals = getSignals; globalThis.searchSpecs = buildSearchSpecs; globalThis.groupAssigned = groupAssignedPullRequests;`, sandbox);
 
 function pr(overrides = {}) {
   return {
@@ -97,6 +97,23 @@ test("review discovery is limited to assignments and authored PRs", () => {
     "org:zephyrproject-rtos is:open is:pr author:me",
   ]);
   assert.equal(sandbox.signals(pr({ assignees: { nodes: [] } }), "me", {}).relevant, false);
+});
+
+test("assigned PRs are grouped once in priority order, retaining other actions", () => {
+  const pullRequests = [
+    { key: "initial", actions: ["Initial review", "Updated"] },
+    { key: "multiple", actions: ["Re-review", "Reply", "Updated"] },
+    { key: "approval", actions: ["Approval", "Initial review"] },
+    { key: "review", actions: ["Re-review"] },
+  ];
+  const buckets = sandbox.groupAssigned(pullRequests);
+  assert.deepEqual(Array.from(buckets, (bucket) => bucket.label),
+    ["Reply", "Approval", "Re-review", "Initial review"]);
+  assert.deepEqual(Array.from(buckets, (bucket) => Array.from(bucket.pullRequests, (item) => item.key)),
+    [["multiple"], ["approval"], ["review"], ["initial"]]);
+  assert.deepEqual(pullRequests[1].actions, ["Re-review", "Reply", "Updated"]);
+  assert.throws(() => sandbox.groupAssigned([{ key: "unknown", actions: ["Updated"] }]),
+    /No assigned action bucket for unknown/);
 });
 
 test("a fresh question in my thread is actionable even when the PR is not review-ready", () => {

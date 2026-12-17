@@ -30,6 +30,9 @@ author, and the user has not reviewed the current head or may still need to
 approve. The conversation condition also passes when there are no comments.
 An unanswered question addressed to the user is also shown. An update alone is
 not actionable; it is marked only on PRs with another action.
+Assigned PRs appear once in the highest-priority matching bucket: Reply,
+Approval, Re-review, then Initial review. Other matching actions remain visible
+on the PR.
 
 All authored PRs are shown separately, with assignees, approvers, target branch,
 milestone, merge-conflict state and commit status. Pending review threads,
