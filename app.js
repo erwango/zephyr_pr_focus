@@ -217,7 +217,7 @@ function buildPullRequestQuery(id) {
             commit {
               oid
               committedDate
-              statusCheckRollup { state }
+              status { state }
             }
           }
         }
@@ -342,7 +342,7 @@ function getSignals(pullRequest, login, seen) {
     authored &&
     latestDecisionReview?.state === "CHANGES_REQUESTED" &&
     Date.parse(latestDecisionReview.submittedAt) >= headDate;
-  const ciState = head?.statusCheckRollup?.state;
+  const ciState = head?.status?.state;
   const ciFailed = authored && (ciState === "FAILURE" || ciState === "ERROR");
   const actions = [];
 

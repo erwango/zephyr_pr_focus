@@ -9,9 +9,9 @@ or a backend.
 
 Create a fine-grained personal access token with **Resource owner:
 zephyrproject-rtos**, **All repositories** access, and **Pull requests:
-Read-only**, **Checks: Read-only**, and **Commit statuses: Read-only**
-permissions. Repository metadata is required and is granted automatically.
-The token only grants access to repositories your GitHub account can access.
+Read-only** and **Commit statuses: Read-only** permissions. Repository metadata
+is required and is granted automatically. The token only grants access to
+repositories your GitHub account can access.
 Enter the token in the dashboard once; it is stored in that
 browser's local storage, not on the dashboard server, and sent only to
 `api.github.com`. Other users' browsers have separate local storage. Anyone with
@@ -26,6 +26,9 @@ page.
 
 The app identifies review requests, submitted reviews, head commits, CI status,
 review-thread resolution, and direct `@username` conversation mentions. The
+fine-grained token does not provide permission to read GitHub Checks, so CI
+failure detection is limited to commit statuses and may not include GitHub
+Actions check runs.
 latest conversation comment from someone else is also surfaced on PRs authored
 by the signed-in user. GitHub does not provide explicit reply/resolution state
 for general PR conversation comments, so those are only a signal. A `+` on a
