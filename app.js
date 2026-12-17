@@ -7,6 +7,16 @@ const TOKEN_PREFIX = "pr-focus-token:";
 const THRESHOLD_PREFIX = "pr-focus-threshold:";
 const EXPIRY_PREFIX = "pr-focus-expiry:";
 const ASSIGNED_BUCKETS = ["Reply", "Approval", "Re-review", "Initial review"];
+const ACTION_DESCRIPTIONS = {
+  "Reply": "A comment or review thread may need your response.",
+  "Approval": "You reviewed the current head; an approval may still be needed.",
+  "Re-review": "An assigned PR appears ready for another review after a head change.",
+  "Initial review": "An assigned PR appears ready for your first review.",
+  "Changes requested": "A reviewer requested changes since your PR's latest commit.",
+  "Merge conflict": "Your PR conflicts with its target branch.",
+  "CI failed": "A commit status failed on your PR; GitHub Actions checks may be missing.",
+  "Updated": "An actionable PR changed since it was first seen or last opened here.",
+};
 
 const elements = {
   dashboard: document.querySelector("#dashboard"),
@@ -475,6 +485,7 @@ function makeAction(action) {
   const badge = document.createElement("span");
   badge.className = `action ${actionClass(action)}`;
   badge.textContent = action;
+  badge.title = ACTION_DESCRIPTIONS[action];
   return badge;
 }
 
@@ -572,12 +583,15 @@ function renderPullRequests(pullRequests) {
       section.className = "assigned-bucket";
       const heading = document.createElement("h3");
       heading.textContent = bucket.label;
+      const description = document.createElement("p");
+      description.className = "bucket-description";
+      description.textContent = ACTION_DESCRIPTIONS[bucket.label];
       const list = document.createElement("div");
       list.className = "pull-requests";
       list.append(...bucket.pullRequests.map((pullRequest) =>
         makePullRequestCard(pullRequest, bucket.label)
       ));
-      section.append(heading, list);
+      section.append(heading, description, list);
       return section;
     });
   elements.assignedList.replaceChildren(...buckets);

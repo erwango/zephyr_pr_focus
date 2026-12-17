@@ -123,43 +123,6 @@ h1 {
   margin-bottom: 14px;
 }
 
-.legend {
-  color: #536159;
-  font-size: 12px;
-}
-
-.legend summary {
-  width: fit-content;
-  cursor: pointer;
-  font-weight: 620;
-}
-
-.legend-items {
-  display: grid;
-  gap: 10px;
-  margin: 14px 0 0;
-}
-
-.legend-items div {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.legend-items dt {
-  flex: 0 0 130px;
-}
-
-.legend-items dd {
-  margin: 0;
-  line-height: 1.5;
-}
-
-.legend p {
-  margin: 12px 0 0;
-  color: var(--muted);
-}
-
 .dashboard-section {
   margin-top: 26px;
 }
@@ -176,10 +139,17 @@ h1 {
 }
 
 .assigned-bucket h3 {
-  margin: 0 0 9px;
+  margin: 0 0 4px;
   color: #536159;
   font-size: 12px;
   font-weight: 620;
+}
+
+.bucket-description {
+  margin: 0 0 9px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .merge-details {

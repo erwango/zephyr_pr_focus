@@ -41,7 +41,8 @@ and recent questions or mentions are flagged as actions. The tab count includes
 only actionable PRs, not authored PRs that are waiting for others.
 An author's later general comment is treated as a response to earlier review
 threads; new thread comments after that response still require attention.
-Open **Label guide** on the dashboard for the meaning of each action label.
+Assigned action descriptions appear under each bucket heading. Hover over other
+action labels for their descriptions.
 
 These are heuristics, not proof that every comment is answered or that an
 approval is needed: GitHub does not provide resolution state for general
