@@ -304,6 +304,31 @@ h1 {
   width: 76px;
 }
 
+.settings-row input[type="date"] {
+  width: 148px;
+}
+
+.token-expiry-row {
+  margin-top: 13px;
+}
+
+#token-expiry-status {
+  color: #536159;
+  font-size: 12px;
+}
+
+.token-settings-link {
+  display: inline-block;
+  margin-top: 12px;
+  color: #68756e;
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.token-settings-link:hover {
+  color: #17231d;
+}
+
 .token-form input:focus,
 .settings-row input:focus {
   border-color: #5aa878;

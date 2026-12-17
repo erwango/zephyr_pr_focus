@@ -5,6 +5,7 @@ const ACTIVE_LOGIN_KEY = "pr-focus-active-login";
 const SEEN_PREFIX = "pr-focus-seen:";
 const TOKEN_PREFIX = "pr-focus-token:";
 const THRESHOLD_PREFIX = "pr-focus-threshold:";
+const EXPIRY_PREFIX = "pr-focus-expiry:";
 
 const elements = {
   dashboard: document.querySelector("#dashboard"),
@@ -18,6 +19,8 @@ const elements = {
   tokenForm: document.querySelector("#token-form"),
   token: document.querySelector("#token"),
   threshold: document.querySelector("#threshold"),
+  tokenExpiry: document.querySelector("#token-expiry"),
+  tokenExpiryStatus: document.querySelector("#token-expiry-status"),
   disconnect: document.querySelector("#disconnect"),
   refresh: document.querySelector("#refresh"),
   settingsToggle: document.querySelector("#settings-toggle"),
@@ -61,6 +64,34 @@ async function graphql(token, query) {
   }
 
   return payload.data;
+}
+
+function updateTokenExpiry() {
+  const expiration = elements.tokenExpiry.value;
+  if (!activeLogin) {
+    elements.tokenExpiryStatus.textContent = expiration ? "Date selected" : "Not set";
+    return;
+  }
+
+  localStorage.setItem(`${EXPIRY_PREFIX}${activeLogin}`, expiration);
+  if (!expiration) {
+    elements.tokenExpiryStatus.textContent = "Not set";
+    return;
+  }
+
+  const [year, month, day] = expiration.split("-").map(Number);
+  const expirationDay = Date.UTC(year, month - 1, day);
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((expirationDay - today) / 86400000);
+
+  if (days < 0) {
+    elements.tokenExpiryStatus.textContent = `Expired ${Math.abs(days)}d ago`;
+  } else if (days === 0) {
+    elements.tokenExpiryStatus.textContent = "Expires today";
+  } else {
+    elements.tokenExpiryStatus.textContent = `${days}d left`;
+  }
 }
 
 async function getViewer(token) {
@@ -549,10 +580,13 @@ async function connect(token) {
     localStorage.setItem(ACTIVE_LOGIN_KEY, login);
     elements.viewer.textContent = login;
     elements.viewer.hidden = false;
+    elements.tokenExpiry.disabled = false;
     const userDashboard = document.querySelector("[data-user-dashboard]");
     userDashboard.href = `https://pr-dashboard.zephyrproject.io/?${new URLSearchParams({ username: login })}`;
     const savedThreshold = localStorage.getItem(`${THRESHOLD_PREFIX}${login}`);
     elements.threshold.value = savedThreshold || "3";
+    elements.tokenExpiry.value = localStorage.getItem(`${EXPIRY_PREFIX}${login}`) || "";
+    updateTokenExpiry();
     elements.settings.hidden = true;
     elements.dashboard.hidden = false;
     await refreshDashboard({ force: true });
@@ -566,6 +600,7 @@ function disconnect() {
   if (activeLogin) {
     localStorage.removeItem(`${TOKEN_PREFIX}${activeLogin}`);
     localStorage.removeItem(`${THRESHOLD_PREFIX}${activeLogin}`);
+    localStorage.removeItem(`${EXPIRY_PREFIX}${activeLogin}`);
   }
   localStorage.removeItem(ACTIVE_LOGIN_KEY);
   activeLogin = "";
@@ -573,6 +608,9 @@ function disconnect() {
   latestPullRequests = [];
   lastRefreshAt = 0;
   elements.viewer.hidden = true;
+  elements.tokenExpiry.value = "";
+  elements.tokenExpiry.disabled = true;
+  elements.tokenExpiryStatus.textContent = "Not set";
   elements.dashboard.hidden = true;
   elements.settings.hidden = false;
   elements.token.value = "";
@@ -595,6 +633,7 @@ elements.settingsToggle.addEventListener("click", () => {
 });
 elements.disconnect.addEventListener("click", disconnect);
 elements.threshold.addEventListener("change", updateThreshold);
+elements.tokenExpiry.addEventListener("change", updateTokenExpiry);
 window.addEventListener("focus", scheduleRefresh);
 document.addEventListener("visibilitychange", scheduleRefresh);
 
@@ -613,10 +652,13 @@ async function start() {
   lastRefreshAt = Number(localStorage.getItem(`pr-focus-last-refresh:${login}`)) || 0;
   elements.viewer.textContent = login;
   elements.viewer.hidden = false;
+  elements.tokenExpiry.disabled = false;
   const userDashboard = document.querySelector("[data-user-dashboard]");
   userDashboard.href = `https://pr-dashboard.zephyrproject.io/?${new URLSearchParams({ username: login })}`;
   elements.dashboard.hidden = false;
   elements.threshold.value = localStorage.getItem(`${THRESHOLD_PREFIX}${login}`) || "3";
+  elements.tokenExpiry.value = localStorage.getItem(`${EXPIRY_PREFIX}${login}`) || "";
+  updateTokenExpiry();
   showStatus("Loading PRs");
   await refreshDashboard({ force: true });
 }

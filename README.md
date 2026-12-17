@@ -10,9 +10,16 @@ Create a fine-grained personal access token with access to both repositories and
 **Pull requests: Read-only**, **Checks: Read-only**, and **Commit statuses:
 Read-only** permissions. Repository metadata is required and is granted
 automatically. Enter the token in the dashboard once; it is stored in that
-browser's local storage and sent only to `api.github.com`. Use a dedicated,
-read-only token and do not connect from a shared browser. **Disconnect** removes
-the saved token.
+browser's local storage, not on the dashboard server, and sent only to
+`api.github.com`. Other users' browsers have separate local storage. Anyone with
+access to the same browser profile or an extension that can read this site can
+access the token, so do not connect from a shared browser. **Disconnect** removes
+the saved token; revoke it in GitHub if you suspect exposure. When GitHub includes
+its token-expiration response header, the browser API does not expose that header
+to JavaScript. Set the expiry date manually in Settings to see the days
+remaining. Find the date on GitHub's
+[fine-grained token settings](https://github.com/settings/personal-access-tokens)
+page.
 
 The app identifies review requests, submitted reviews, head commits, CI status,
 review-thread resolution, and direct `@username` conversation mentions. The

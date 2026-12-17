@@ -44,6 +44,12 @@
           <span>PRs</span>
           <button id="disconnect" class="quiet-button" type="button">Disconnect</button>
         </div>
+        <div class="settings-row token-expiry-row">
+          <label for="token-expiry">Token expires</label>
+          <input id="token-expiry" type="date" disabled>
+          <span id="token-expiry-status" role="status">Not set</span>
+        </div>
+        <a class="token-settings-link" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">GitHub token settings</a>
       </section>
 
       <section id="status" class="status" aria-live="polite">
