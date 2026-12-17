@@ -36,6 +36,8 @@ milestone, merge-conflict state and commit status. Pending review threads,
 changes requested on the current head, merge conflicts, commit-status failures,
 and recent questions or mentions are flagged as actions. The tab count includes
 only actionable PRs, not authored PRs that are waiting for others.
+An author's later general comment is treated as a response to earlier review
+threads; new thread comments after that response still require attention.
 
 These are heuristics, not proof that every comment is answered or that an
 approval is needed: GitHub does not provide resolution state for general

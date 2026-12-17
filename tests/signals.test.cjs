@@ -137,6 +137,29 @@ test("authored PRs keep actionable reviewer comments and individual change reque
   assert.deepEqual(actions(pullRequest), []);
 });
 
+test("a later author comment acknowledges older review threads but not new feedback", () => {
+  const pullRequest = pr({
+    author: { login: "me" },
+    reviewThreads: {
+      totalCount: 2,
+      nodes: [
+        thread(comment("reviewer", "Please fix", "2026-01-03T00:00:00Z")),
+        thread(comment("bot", "@me can you check?", "2026-01-03T00:00:00Z")),
+      ],
+    },
+    comments: { nodes: [comment("me", "Addressed the comments", "2026-01-04T00:00:00Z")] },
+  });
+  assert.deepEqual(actions(pullRequest), []);
+  pullRequest.reviewThreads.nodes[0].comments.nodes.push(
+    comment("reviewer", "Please check again", "2026-01-05T00:00:00Z"),
+  );
+  assert.deepEqual(actions(pullRequest), ["Reply"]);
+  pullRequest.reviewThreads.nodes[0].comments.nodes.push(
+    comment("me", "Done", "2026-01-06T00:00:00Z"),
+  );
+  assert.deepEqual(actions(pullRequest), []);
+});
+
 test("authored merge information is separate from actionable status", () => {
   const pullRequest = pr({
     author: { login: "me" },

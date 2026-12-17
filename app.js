@@ -258,7 +258,7 @@ function getCurrentHead(pullRequest) {
   return pullRequest.commits.nodes[0]?.commit || null;
 }
 
-function getThreadSignals(pullRequest, login, lastReviewAt) {
+function getThreadSignals(pullRequest, login, lastReviewAt, lastAuthorCommentAt) {
   const author = pullRequest.author?.login?.toLowerCase();
   const threads = pullRequest.reviewThreads.nodes;
   const unresolved = threads.filter((thread) => !thread.isResolved);
@@ -270,7 +270,7 @@ function getThreadSignals(pullRequest, login, lastReviewAt) {
       latestAuthor &&
       latestAuthor !== login.toLowerCase() &&
       latest.body.includes("?") &&
-      Date.parse(latest.createdAt) > lastReviewAt &&
+      Date.parse(latest.createdAt) > Math.max(lastReviewAt, lastAuthorCommentAt) &&
       (isMentioned(latest.body, login) ||
         (latestAuthor === author &&
           (latest.replyTo?.author?.login?.toLowerCase() === login.toLowerCase() ||
@@ -281,7 +281,8 @@ function getThreadSignals(pullRequest, login, lastReviewAt) {
   });
   const authorNeedsReply = unresolved.some((thread) => {
     const latest = thread.comments.nodes.at(-1);
-    return latest?.author?.login && latest.author.login.toLowerCase() !== author;
+    return latest?.author?.login && latest.author.login.toLowerCase() !== author &&
+      Date.parse(latest.createdAt) > lastAuthorCommentAt;
   });
   const awaitingAuthor = unresolved.some((thread) => {
     const latest = thread.comments.nodes.at(-1);
@@ -335,7 +336,14 @@ function getSignals(pullRequest, login, seen) {
   );
   const authored = pullRequest.author?.login?.toLowerCase() === login.toLowerCase();
   const lastReviewAt = latestUserReview ? Date.parse(latestUserReview.submittedAt) : 0;
-  const threadSignals = getThreadSignals(pullRequest, login, lastReviewAt);
+  const lastAuthorCommentAt = authored ? pullRequest.comments.nodes.reduce(
+    (latest, comment) =>
+      comment.author?.login?.toLowerCase() === login.toLowerCase()
+        ? Math.max(latest, Date.parse(comment.createdAt))
+        : latest,
+    0,
+  ) : 0;
+  const threadSignals = getThreadSignals(pullRequest, login, lastReviewAt, lastAuthorCommentAt);
   const conversationNeedsReply = getConversationSignal(pullRequest, login, authored, lastReviewAt);
   const reviewerDecisions = new Map();
   reviews
