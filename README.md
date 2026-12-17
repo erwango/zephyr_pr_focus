@@ -24,19 +24,25 @@ remaining. Find the date on GitHub's
 [fine-grained token settings](https://github.com/settings/personal-access-tokens)
 page.
 
-The app identifies review requests, submitted reviews, head commits, CI status,
-review-thread resolution, and direct `@username` conversation mentions. The
-fine-grained token does not provide permission to read GitHub Checks, so CI
-failure detection is limited to commit statuses and may not include GitHub
-Actions check runs.
-latest conversation comment from someone else is also surfaced on PRs authored
-by the signed-in user. GitHub does not provide explicit reply/resolution state
-for general PR conversation comments, so those are only a signal. A `+` on a
-thread count means the API returned a partial thread/comment list. A
-`REVIEW_REQUIRED` decision does not reveal which person or exact approval count
-is still needed; the dashboard flags it only when the signed-in user is assigned
-or requested. GitHub search is capped at 1,000 results per query; the dashboard
-shows a warning if a search reaches that limit.
+Assigned reviews are shown when the PR is not a draft, every unresolved review
+thread ends with an author reply, the latest conversation comment is from the
+author, and the user has not reviewed the current head or may still need to
+approve. The conversation condition also passes when there are no comments.
+An unanswered question addressed to the user is also shown. An update alone is
+not actionable; it is marked only on PRs with another action.
+
+All authored PRs are shown separately, with assignees, approvers, target branch,
+milestone, merge-conflict state and commit status. Pending review threads,
+changes requested on the current head, merge conflicts, commit-status failures,
+and recent questions or mentions are flagged as actions. The tab count includes
+only actionable PRs, not authored PRs that are waiting for others.
+
+These are heuristics, not proof that every comment is answered or that an
+approval is needed: GitHub does not provide resolution state for general
+conversation comments or identify the exact missing approval. Fine-grained
+tokens cannot read GitHub Checks, so CI failure detection is limited to commit
+statuses and may miss GitHub Actions check runs. The dashboard warns when review
+threads are incomplete or a GitHub search is capped at 1,000 results.
 
 ## Deployment
 

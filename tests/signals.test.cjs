@@ -1,0 +1,155 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const elements = new Map();
+const document = {
+  querySelector(selector) {
+    if (!elements.has(selector)) {
+      elements.set(selector, { addEventListener() {} });
+    }
+    return elements.get(selector);
+  },
+  addEventListener() {},
+};
+const sandbox = {
+  document,
+  window: { addEventListener() {} },
+  localStorage: { getItem() { return null; } },
+};
+vm.createContext(sandbox);
+const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+vm.runInContext(`${source}\nglobalThis.signals = getSignals; globalThis.searchSpecs = buildSearchSpecs;`, sandbox);
+
+function pr(overrides = {}) {
+  return {
+    author: { login: "author" },
+    assignees: { nodes: [{ login: "me" }] },
+    reviewRequests: { nodes: [] },
+    reviews: { nodes: [] },
+    reviewThreads: { totalCount: 0, nodes: [] },
+    comments: { nodes: [] },
+    commits: { nodes: [{ commit: { oid: "head", committedDate: "2026-01-01T00:00:00Z" } }] },
+    repository: { nameWithOwner: "org/repo" },
+    number: 1,
+    title: "Test",
+    url: "https://github.com/org/repo/pull/1",
+    updatedAt: "2026-01-06T00:00:00Z",
+    isDraft: false,
+    reviewDecision: "REVIEW_REQUIRED",
+    ...overrides,
+  };
+}
+
+function review(state, oid = "head", submittedAt = "2026-01-04T00:00:00Z", login = "me") {
+  return { author: { login }, state, submittedAt, commit: { oid } };
+}
+
+function comment(login, body, date = "2026-01-03T00:00:00Z", replyTo = null) {
+  return { author: { login }, body, createdAt: date, replyTo: replyTo && { author: { login: replyTo } } };
+}
+
+function thread(...comments) {
+  return { isResolved: false, comments: { totalCount: comments.length, nodes: comments } };
+}
+
+function actions(pullRequest, seen = {}) {
+  return Array.from(sandbox.signals(pullRequest, "me", seen).actions);
+}
+
+test("an approval on the current head is not actionable despite open answered threads", () => {
+  const pullRequest = pr({
+    reviews: { nodes: [review("APPROVED")] },
+    reviewThreads: { totalCount: 1, nodes: [thread(comment("reviewer", "Please fix"), comment("author", "Fixed"))] },
+    comments: { nodes: [comment("author", "@me can you review?", "2026-01-03T00:00:00Z")] },
+  });
+  assert.deepEqual(actions(pullRequest, { "org/repo#1": "2026-01-01T00:00:00Z" }), []);
+});
+
+test("review is offered only when the author has answered open threads", () => {
+  const ready = pr({
+    reviewThreads: { totalCount: 1, nodes: [thread(comment("bot", "Please fix"), comment("author", "Done"))] },
+  });
+  assert.deepEqual(actions(ready), ["Initial review"]);
+  ready.reviewThreads.nodes[0] = thread(comment("bot", "Please fix"));
+  assert.deepEqual(actions(ready), []);
+  ready.reviewThreads.nodes[0] = thread(comment("bot", "Please fix"), comment("author", "Done"));
+  ready.isDraft = true;
+  assert.deepEqual(actions(ready), []);
+  ready.isDraft = false;
+  ready.reviewThreads.totalCount = 2;
+  assert.deepEqual(actions(ready), []);
+});
+
+test("review waits for the author to answer the latest general comment", () => {
+  const pullRequest = pr({ comments: { nodes: [comment("reviewer", "Please update"), comment("bot", "Needs changes")] } });
+  assert.deepEqual(actions(pullRequest), []);
+  pullRequest.comments.nodes.push(comment("author", "Done", "2026-01-05T00:00:00Z"));
+  assert.deepEqual(actions(pullRequest), ["Initial review"]);
+});
+
+test("review discovery is limited to assignments and authored PRs", () => {
+  const searches = Array.from(sandbox.searchSpecs("me"), (spec) => spec.search);
+  assert.deepEqual(searches, [
+    "org:zephyrproject-rtos is:open is:pr assignee:me",
+    "org:zephyrproject-rtos is:open is:pr author:me",
+  ]);
+  assert.equal(sandbox.signals(pr({ assignees: { nodes: [] } }), "me", {}).relevant, false);
+});
+
+test("a fresh question in my thread is actionable even when the PR is not review-ready", () => {
+  const pullRequest = pr({
+    reviews: { nodes: [review("APPROVED")] },
+    reviewThreads: {
+      totalCount: 1,
+      nodes: [thread(comment("me", "Please fix"), comment("author", "Can you clarify?", "2026-01-05T00:00:00Z", "me"))],
+    },
+  });
+  assert.deepEqual(actions(pullRequest), ["Reply"]);
+  pullRequest.reviewThreads.nodes[0].comments.nodes.push(comment("me", "Sure", "2026-01-06T00:00:00Z"));
+  assert.deepEqual(actions(pullRequest), []);
+});
+
+test("an update is a badge, not an action by itself", () => {
+  const seen = { "org/repo#1": "2026-01-01T00:00:00Z" };
+  assert.deepEqual(actions(pr({ reviews: { nodes: [review("APPROVED")] } }), { ...seen }), []);
+  assert.deepEqual(actions(pr(), { ...seen }), ["Initial review", "Updated"]);
+});
+
+test("re-review and approval reflect the latest user decision", () => {
+  assert.deepEqual(actions(pr({ reviews: { nodes: [review("COMMENTED", "old")] } })), ["Re-review"]);
+  assert.deepEqual(actions(pr({ reviews: { nodes: [review("COMMENTED")] } })), ["Approval"]);
+  assert.deepEqual(actions(pr({ reviews: { nodes: [review("APPROVED", "head", "2026-01-03T00:00:00Z"), review("COMMENTED")] } })), []);
+  assert.deepEqual(actions(pr({ reviews: { nodes: [review("CHANGES_REQUESTED"), review("COMMENTED", "head", "2026-01-05T00:00:00Z")] } })), []);
+});
+
+test("authored PRs keep actionable reviewer comments and individual change requests", () => {
+  const pullRequest = pr({
+    author: { login: "me" },
+    reviews: { nodes: [review("CHANGES_REQUESTED", "head", "2026-01-03T00:00:00Z", "reviewer"), review("APPROVED", "head", "2026-01-04T00:00:00Z", "other")] },
+    reviewThreads: { totalCount: 1, nodes: [thread(comment("reviewer", "Please fix"))] },
+  });
+  assert.deepEqual(actions(pullRequest), ["Changes requested", "Reply"]);
+  pullRequest.reviewThreads.nodes[0].comments.nodes.push(comment("me", "Fixed"));
+  pullRequest.reviews.nodes.push(review("APPROVED", "head", "2026-01-05T00:00:00Z", "reviewer"));
+  assert.deepEqual(actions(pullRequest), []);
+});
+
+test("authored merge information is separate from actionable status", () => {
+  const pullRequest = pr({
+    author: { login: "me" },
+    baseRefName: "main",
+    mergeable: "MERGEABLE",
+    milestone: { title: "v1" },
+    reviews: { totalCount: 2, nodes: [review("APPROVED", "head", "2026-01-03T00:00:00Z", "reviewer"), review("COMMENTED", "head", "2026-01-04T00:00:00Z", "reviewer")] },
+  });
+  const result = sandbox.signals(pullRequest, "me", {});
+  assert.deepEqual(Array.from(result.actions), []);
+  assert.deepEqual(Array.from(result.mergeInfo.approvers), ["reviewer"]);
+  assert.equal(result.mergeInfo.branch, "main");
+  assert.equal(result.mergeInfo.milestone, "v1");
+  pullRequest.mergeable = "CONFLICTING";
+  assert.deepEqual(actions(pullRequest), ["Merge conflict"]);
+});

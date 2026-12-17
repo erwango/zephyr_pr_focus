@@ -19,6 +19,7 @@
       <nav class="dashboard-links" aria-label="Dashboards">
         <a href="https://github.com/notifications?query=reason%3Aparticipating+is%3Aunread+" target="_blank" rel="noreferrer">Notifications</a>
         <a data-user-dashboard href="https://pr-dashboard.zephyrproject.io/?username=erwango" target="_blank" rel="noreferrer">PR dashboard</a>
+        <a href="https://merge-list.zephyrproject.io/" target="_blank" rel="noreferrer">Merge list</a>
         <a href="https://erwango.github.io/zephyr_stm32_hw_support/" target="_blank" rel="noreferrer">HW support</a>
         <a href="https://erwango.github.io/stm32-pr-dashboard/" target="_blank" rel="noreferrer">STM32 PRs</a>
         <a href="https://erwango.github.io/zephyr_stm32_test_coverage/" target="_blank" rel="noreferrer">Test coverage</a>
@@ -59,10 +60,17 @@
 
       <section id="dashboard" hidden aria-labelledby="dashboard-heading">
         <div class="section-heading">
-          <h1 id="dashboard-heading">Actionable PRs</h1>
-          <span id="count" class="count"></span>
+          <h1 id="dashboard-heading">PR focus</h1>
+          <span id="count" class="count" title="Actionable PRs" aria-label="Actionable PRs"></span>
         </div>
-        <div id="pull-requests" class="pull-requests"></div>
+        <section class="dashboard-section" aria-labelledby="assigned-heading">
+          <h2 id="assigned-heading">Assigned to me</h2>
+          <div id="assigned-pull-requests" class="pull-requests"></div>
+        </section>
+        <section class="dashboard-section" aria-labelledby="authored-heading">
+          <h2 id="authored-heading">My PRs</h2>
+          <div id="authored-pull-requests" class="pull-requests"></div>
+        </section>
       </section>
     </main>
   </body>

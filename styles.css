@@ -123,6 +123,26 @@ h1 {
   margin-bottom: 14px;
 }
 
+.dashboard-section {
+  margin-top: 26px;
+}
+
+.dashboard-section h2 {
+  margin: 0 0 12px;
+  color: #536159;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.merge-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  margin-top: 8px;
+  color: #68756e;
+  font-size: 11px;
+}
+
 .count {
   display: inline-flex;
   min-width: 22px;

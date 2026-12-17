@@ -9,7 +9,8 @@ const EXPIRY_PREFIX = "pr-focus-expiry:";
 
 const elements = {
   dashboard: document.querySelector("#dashboard"),
-  list: document.querySelector("#pull-requests"),
+  assignedList: document.querySelector("#assigned-pull-requests"),
+  authoredList: document.querySelector("#authored-pull-requests"),
   count: document.querySelector("#count"),
   viewer: document.querySelector("#viewer"),
   status: document.querySelector("#status"),
@@ -106,7 +107,6 @@ function buildSearchSpecs(login) {
   return [
     ["assigned", `assignee:${login}`],
     ["authored", `author:${login}`],
-    ["review", `review-requested:${login}`],
   ].map(([alias, qualifier]) => ({
     alias,
     search: `org:${ORGANIZATION} is:open is:pr ${qualifier}`,
@@ -166,18 +166,14 @@ function buildPullRequestQuery(id) {
         title
         url
         updatedAt
+        isDraft
+        baseRefName
+        mergeable
+        milestone { title }
         reviewDecision
         author { login }
         repository { nameWithOwner }
         assignees(first: 100) { nodes { login } }
-        reviewRequests(first: 100) {
-          nodes {
-            requestedReviewer {
-              ... on User { login }
-              ... on Team { name }
-            }
-          }
-        }
         reviews(last: 100) {
           totalCount
           nodes {
@@ -258,63 +254,68 @@ function isMentioned(body, login) {
   return new RegExp(`(^|[^\\w])@${login.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(body);
 }
 
-function hasDirectQuestion(body, login) {
-  return body.includes("?") && isMentioned(body, login);
-}
-
 function getCurrentHead(pullRequest) {
   return pullRequest.commits.nodes[0]?.commit || null;
 }
 
-function getThreadSignals(pullRequest, login) {
+function getThreadSignals(pullRequest, login, lastReviewAt) {
+  const author = pullRequest.author?.login?.toLowerCase();
   const threads = pullRequest.reviewThreads.nodes;
   const unresolved = threads.filter((thread) => !thread.isResolved);
-  const followUp = unresolved.some((thread) => {
+  const needsReply = unresolved.some((thread) => {
     const comments = thread.comments.nodes;
     const latest = comments.at(-1);
+    const latestAuthor = latest?.author?.login?.toLowerCase();
     return (
-      latest?.author?.login?.toLowerCase() !== login.toLowerCase() &&
-      comments.slice(0, -1).some(
-        (comment) => comment.author?.login?.toLowerCase() === login.toLowerCase(),
-      )
+      latestAuthor &&
+      latestAuthor !== login.toLowerCase() &&
+      latest.body.includes("?") &&
+      Date.parse(latest.createdAt) > lastReviewAt &&
+      (isMentioned(latest.body, login) ||
+        (latestAuthor === author &&
+          (latest.replyTo?.author?.login?.toLowerCase() === login.toLowerCase() ||
+            comments.slice(0, -1).some(
+              (comment) => comment.author?.login?.toLowerCase() === login.toLowerCase(),
+            ))))
     );
   });
-  const directQuestion = unresolved.some((thread) =>
-    thread.comments.nodes.some(
-      (comment) =>
-        comment.author?.login?.toLowerCase() !== login.toLowerCase() &&
-        (isMentioned(comment.body, login) || hasDirectQuestion(comment.body, login)) &&
-        comment.replyTo?.author?.login?.toLowerCase() === login.toLowerCase(),
-    ),
-  );
-  const incomplete =
-    pullRequest.reviewThreads.totalCount > threads.length ||
-    threads.some((thread) => thread.comments.totalCount > thread.comments.nodes.length);
-
-  return { unresolved, followUp, directQuestion, incomplete };
+  const authorNeedsReply = unresolved.some((thread) => {
+    const latest = thread.comments.nodes.at(-1);
+    return latest?.author?.login && latest.author.login.toLowerCase() !== author;
+  });
+  const awaitingAuthor = unresolved.some((thread) => {
+    const latest = thread.comments.nodes.at(-1);
+    return !latest || latest.author?.login?.toLowerCase() !== author;
+  });
+  return {
+    needsReply,
+    authorNeedsReply,
+    awaitingAuthor,
+    incomplete: pullRequest.reviewThreads.totalCount > threads.length,
+  };
 }
 
-function getConversationSignal(pullRequest, login, authored) {
+function getConversationSignal(pullRequest, login, authored, lastReviewAt) {
   const comments = pullRequest.comments.nodes;
   const latest = comments.at(-1);
-  const latestFromOther =
-    latest && latest.author?.login?.toLowerCase() !== login.toLowerCase();
-  const lastUserReplyAt = comments.reduce((latest, comment) => {
-    if (comment.author?.login?.toLowerCase() === login.toLowerCase()) {
-      return Math.max(latest, Date.parse(comment.createdAt));
-    }
-    return latest;
-  }, 0);
-
-  const directMention = comments.some((comment) => {
-    const author = comment.author?.login?.toLowerCase();
-    return (
-      author !== login.toLowerCase() &&
-      isMentioned(comment.body, login) &&
-      Date.parse(comment.createdAt) > lastUserReplyAt
-    );
-  });
-  return directMention || (authored && latestFromOther);
+  if (!latest || latest.author?.login?.toLowerCase() === login.toLowerCase()) {
+    return false;
+  }
+  if (authored) {
+    return latest.body.includes("?") || isMentioned(latest.body, login);
+  }
+  const lastUserReplyAt = comments.reduce(
+    (time, comment) =>
+      comment.author?.login?.toLowerCase() === login.toLowerCase()
+        ? Math.max(time, Date.parse(comment.createdAt))
+        : time,
+    lastReviewAt,
+  );
+  return (
+    latest.body.includes("?") &&
+    isMentioned(latest.body, login) &&
+    Date.parse(latest.createdAt) > lastUserReplyAt
+  );
 }
 
 function getSignals(pullRequest, login, seen) {
@@ -324,63 +325,78 @@ function getSignals(pullRequest, login, seen) {
     .filter((review) => review.author?.login?.toLowerCase() === login.toLowerCase())
     .sort((left, right) => Date.parse(right.submittedAt) - Date.parse(left.submittedAt));
   const latestUserReview = userReviews[0];
-  const userReviewedHead = userReviews.some((review) => review.commit?.oid === head?.oid);
+  const latestUserDecision = userReviews.find((review) =>
+    review.state === "APPROVED" || review.state === "CHANGES_REQUESTED" ||
+    review.state === "DISMISSED",
+  );
+  const userReviewedHead = latestUserReview?.commit?.oid === head?.oid;
   const assignee = pullRequest.assignees.nodes.some(
     (user) => user.login.toLowerCase() === login.toLowerCase(),
   );
-  const reviewRequested = pullRequest.reviewRequests.nodes.some(
-    (request) => request.requestedReviewer?.login?.toLowerCase() === login.toLowerCase(),
-  );
   const authored = pullRequest.author?.login?.toLowerCase() === login.toLowerCase();
-  const threadSignals = getThreadSignals(pullRequest, login);
-  const conversationNeedsReply = getConversationSignal(pullRequest, login, authored);
-  const latestDecisionReview = reviews
-    .filter((review) => review.state !== "COMMENTED")
-    .sort((left, right) => Date.parse(right.submittedAt) - Date.parse(left.submittedAt))[0];
+  const lastReviewAt = latestUserReview ? Date.parse(latestUserReview.submittedAt) : 0;
+  const threadSignals = getThreadSignals(pullRequest, login, lastReviewAt);
+  const conversationNeedsReply = getConversationSignal(pullRequest, login, authored, lastReviewAt);
+  const reviewerDecisions = new Map();
+  reviews
+    .filter((review) => review.author?.login && review.state !== "COMMENTED")
+    .sort((left, right) => Date.parse(left.submittedAt) - Date.parse(right.submittedAt))
+    .forEach((review) => reviewerDecisions.set(review.author.login.toLowerCase(), review));
   const headDate = head ? Date.parse(head.committedDate) : 0;
   const changesRequested =
     authored &&
-    latestDecisionReview?.state === "CHANGES_REQUESTED" &&
-    Date.parse(latestDecisionReview.submittedAt) >= headDate;
+    [...reviewerDecisions.values()].some((review) =>
+      review.state === "CHANGES_REQUESTED" && Date.parse(review.submittedAt) >= headDate,
+    );
   const ciState = head?.status?.state;
   const ciFailed = authored && (ciState === "FAILURE" || ciState === "ERROR");
+  const lastComment = pullRequest.comments.nodes.at(-1);
+  const conversationAwaitingAuthor =
+    lastComment && lastComment.author?.login?.toLowerCase() !==
+      pullRequest.author?.login?.toLowerCase();
   const actions = [];
 
+  if (authored && pullRequest.mergeable === "CONFLICTING") {
+    actions.push("Merge conflict");
+  }
   if (ciFailed) {
     actions.push("CI failed");
   }
   if (changesRequested) {
     actions.push("Changes requested");
   }
-  if (threadSignals.unresolved.length > 0 || threadSignals.incomplete) {
-    actions.push(`Threads ${threadSignals.unresolved.length}${threadSignals.incomplete ? "+" : ""}`);
-  }
-  if (threadSignals.followUp || threadSignals.directQuestion || conversationNeedsReply) {
+  if (threadSignals.needsReply || (authored && threadSignals.authorNeedsReply) ||
+      conversationNeedsReply) {
     actions.push("Reply");
   }
-  if (reviewRequested && !userReviewedHead) {
-    actions.push(latestUserReview ? "Re-review" : "Initial review");
-  } else if (assignee && latestUserReview && latestUserReview.commit?.oid !== head?.oid) {
-    actions.push("Re-review");
-  }
-  if (
-    !authored &&
-    pullRequest.reviewDecision === "REVIEW_REQUIRED" &&
-    (assignee || reviewRequested) &&
-    (!reviewRequested || userReviewedHead) &&
-    !userReviews.some((review) => review.commit?.oid === head?.oid && review.state === "APPROVED")
-  ) {
-    actions.push("Approval");
+  const readyForReview =
+    !authored && !pullRequest.isDraft && !threadSignals.incomplete &&
+    !threadSignals.awaitingAuthor && !conversationAwaitingAuthor && assignee;
+  if (readyForReview && head) {
+    if (!latestUserReview) {
+      actions.push("Initial review");
+    } else if (!userReviewedHead) {
+      actions.push("Re-review");
+    } else if (latestUserReview.state === "COMMENTED" &&
+               latestUserDecision?.state !== "APPROVED" &&
+               latestUserDecision?.state !== "CHANGES_REQUESTED" &&
+               pullRequest.reviewDecision === "REVIEW_REQUIRED") {
+      actions.push("Approval");
+    }
   }
 
   const key = `${pullRequest.repository.nameWithOwner}#${pullRequest.number}`;
-  if (seen[key] && Date.parse(pullRequest.updatedAt) > Date.parse(seen[key])) {
+  if (actions.length > 0 && seen[key] &&
+      Date.parse(pullRequest.updatedAt) > Date.parse(seen[key])) {
     actions.push("Updated");
   } else if (!seen[key]) {
     seen[key] = pullRequest.updatedAt;
   }
 
-  const relevant = authored || assignee || reviewRequested;
+  const relevant = authored || assignee;
+  const approvers = [...reviewerDecisions.values()]
+    .filter((review) => review.state === "APPROVED")
+    .map((review) => review.author.login);
   return {
     key,
     actions,
@@ -391,17 +407,27 @@ function getSignals(pullRequest, login, seen) {
     title: pullRequest.title,
     url: pullRequest.url,
     repository: pullRequest.repository.nameWithOwner,
-    threadCount: threadSignals.unresolved.length,
+    mergeInfo: authored ? {
+      assignees: pullRequest.assignees.nodes.map((user) => user.login),
+      approvers,
+      reviewsIncomplete: pullRequest.reviews.totalCount > pullRequest.reviews.nodes.length,
+      branch: pullRequest.baseRefName,
+      milestone: pullRequest.milestone?.title,
+      mergeable: pullRequest.mergeable,
+      reviewDecision: pullRequest.reviewDecision,
+      isDraft: pullRequest.isDraft,
+      ciState,
+    } : null,
   };
 }
 
 function priority(pr) {
-  const order = ["CI failed", "Changes requested", "Reply", "Threads", "Initial review", "Re-review", "Approval", "Updated"];
+  const order = ["Merge conflict", "CI failed", "Changes requested", "Reply", "Initial review", "Re-review", "Approval", "Updated"];
   return Math.min(...pr.actions.map((action) => order.findIndex((item) => action.startsWith(item))));
 }
 
 function actionClass(action) {
-  if (action === "CI failed" || action === "Changes requested" || action === "Reply" || action.startsWith("Threads")) {
+  if (action === "Merge conflict" || action === "CI failed" || action === "Changes requested" || action === "Reply") {
     return "urgent";
   }
   if (action === "Updated") {
@@ -469,6 +495,27 @@ function makePullRequestCard(pullRequest) {
   age.textContent = `${shortAge(pullRequest.updatedAt)} ago`;
   meta.append(repository, number, age);
   main.append(title, meta);
+  if (pullRequest.mergeInfo) {
+    const info = pullRequest.mergeInfo;
+    const details = document.createElement("div");
+    details.className = "merge-details";
+    const entries = [
+      `Assignees: ${info.assignees.length ? info.assignees.join(", ") : "none"}`,
+      `Approvers${info.reviewsIncomplete ? " (partial)" : ""}: ${info.approvers.length ? info.approvers.join(", ") : "none"}`,
+      `Review: ${info.reviewDecision ? info.reviewDecision.toLowerCase().replaceAll("_", " ") : "unknown"}`,
+      `Target: ${info.branch}`,
+      ...(info.milestone ? [`Milestone: ${info.milestone}`] : []),
+      ...(info.isDraft ? ["Draft"] : []),
+      `Merge: ${info.mergeable === "MERGEABLE" ? "no conflicts" : info.mergeable === "CONFLICTING" ? "conflicts" : "unknown"}`,
+      `Commit status: ${info.ciState ? info.ciState.toLowerCase() : "unknown"}`,
+    ];
+    entries.forEach((entry) => {
+      const item = document.createElement("span");
+      item.textContent = entry;
+      details.append(item);
+    });
+    main.append(details);
+  }
 
   const actions = document.createElement("div");
   actions.className = "pr-actions";
@@ -492,11 +539,15 @@ function updateFavicon(count) {
 }
 
 function renderPullRequests(pullRequests) {
-  elements.list.replaceChildren(...pullRequests.map(makePullRequestCard));
-  elements.count.textContent = String(pullRequests.length);
+  const assigned = pullRequests.filter((pullRequest) => !pullRequest.authored);
+  const authored = pullRequests.filter((pullRequest) => pullRequest.authored);
+  const actionableCount = pullRequests.filter((pullRequest) => pullRequest.actions.length > 0).length;
+  elements.assignedList.replaceChildren(...assigned.map(makePullRequestCard));
+  elements.authoredList.replaceChildren(...authored.map(makePullRequestCard));
+  elements.count.textContent = String(actionableCount);
   elements.dashboard.hidden = false;
-  updateFavicon(pullRequests.length);
-  if (pullRequests.length === 0) {
+  updateFavicon(actionableCount);
+  if (actionableCount === 0) {
     hideStatus();
   }
 }
@@ -507,7 +558,7 @@ function updateThreshold() {
   if (activeLogin) {
     localStorage.setItem(`${THRESHOLD_PREFIX}${activeLogin}`, String(threshold));
   }
-  updateFavicon(latestPullRequests.length);
+  updateFavicon(latestPullRequests.filter((pullRequest) => pullRequest.actions.length > 0).length);
 }
 
 async function refreshDashboard({ force = false } = {}) {
@@ -527,8 +578,14 @@ async function refreshDashboard({ force = false } = {}) {
     const seen = getStorageObject(`${SEEN_PREFIX}${activeLogin}`);
     const actionable = details
       .map((pullRequest) => getSignals(pullRequest, activeLogin, seen))
-      .filter((pullRequest) => pullRequest.relevant && pullRequest.actions.length > 0)
+      .filter((pullRequest) =>
+        pullRequest.relevant && (pullRequest.authored || pullRequest.actions.length > 0)
+      )
       .sort((left, right) => {
+        if (left.actions.length === 0 || right.actions.length === 0) {
+          return Number(right.actions.length > 0) - Number(left.actions.length > 0) ||
+            Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
+        }
         const byPriority = priority(left) - priority(right);
         return byPriority || Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
       });
@@ -537,8 +594,20 @@ async function refreshDashboard({ force = false } = {}) {
     latestPullRequests = actionable;
     renderPullRequests(actionable);
     hideStatus();
-    if (search.overLimit) {
-      showStatus("PR results limited", "GitHub capped a search at 1,000 results; some PRs may be missing.");
+    const incomplete = details.filter((pullRequest) =>
+      pullRequest.reviewThreads.totalCount > pullRequest.reviewThreads.nodes.length &&
+      pullRequest.author?.login?.toLowerCase() !== activeLogin.toLowerCase() &&
+      pullRequest.assignees.nodes.some((user) => user.login.toLowerCase() === activeLogin.toLowerCase())
+    ).length;
+    if (search.overLimit || incomplete > 0) {
+      const warnings = [];
+      if (search.overLimit) {
+        warnings.push("GitHub capped a search at 1,000 results; some PRs may be missing.");
+      }
+      if (incomplete > 0) {
+        warnings.push(`${incomplete} PRs have incomplete review threads and may require attention.`);
+      }
+      showStatus("PR results limited", warnings.join(" "));
     }
     lastRefreshAt = Date.now();
     localStorage.setItem(`pr-focus-last-refresh:${activeLogin}`, String(lastRefreshAt));
