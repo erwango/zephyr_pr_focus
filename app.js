@@ -497,6 +497,12 @@ function markAsSeen(pullRequest) {
   renderPullRequests(latestPullRequests);
 }
 
+function countDashboardActions(pullRequests) {
+  return pullRequests.filter((pullRequest) =>
+    pullRequest.actions.some((action) => action !== "Initial review" && action !== "Updated")
+  ).length;
+}
+
 function makePullRequestCard(pullRequest, bucketLabel = null) {
   const card = document.createElement("article");
   card.className = "pr-card";
@@ -575,7 +581,7 @@ function updateFavicon(count) {
 function renderPullRequests(pullRequests) {
   const assigned = pullRequests.filter((pullRequest) => !pullRequest.authored);
   const authored = pullRequests.filter((pullRequest) => pullRequest.authored);
-  const actionableCount = pullRequests.filter((pullRequest) => pullRequest.actions.length > 0).length;
+  const actionableCount = countDashboardActions(pullRequests);
   const buckets = groupAssignedPullRequests(assigned)
     .filter((bucket) => bucket.pullRequests.length > 0)
     .map((bucket) => {
@@ -583,6 +589,10 @@ function renderPullRequests(pullRequests) {
       section.className = "assigned-bucket";
       const heading = document.createElement("h3");
       heading.textContent = bucket.label;
+      const count = document.createElement("span");
+      count.className = "count bucket-count";
+      count.textContent = String(bucket.pullRequests.length);
+      heading.append(count);
       const description = document.createElement("p");
       description.className = "bucket-description";
       description.textContent = ACTION_DESCRIPTIONS[bucket.label];
@@ -610,7 +620,7 @@ function updateThreshold() {
   if (activeLogin) {
     localStorage.setItem(`${THRESHOLD_PREFIX}${activeLogin}`, String(threshold));
   }
-  updateFavicon(latestPullRequests.filter((pullRequest) => pullRequest.actions.length > 0).length);
+  updateFavicon(countDashboardActions(latestPullRequests));
 }
 
 async function refreshDashboard({ force = false } = {}) {

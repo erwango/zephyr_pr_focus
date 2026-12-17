@@ -38,7 +38,8 @@ All authored PRs are shown separately, with assignees, approvers, target branch,
 milestone, merge-conflict state and commit status. Pending review threads,
 changes requested on the current head, merge conflicts, commit-status failures,
 and recent questions or mentions are flagged as actions. The tab count includes
-only actionable PRs, not authored PRs that are waiting for others.
+actionable PRs except those waiting for an initial review, and excludes authored
+PRs that are waiting for others. Each assigned-action bucket shows its PR count.
 An author's later general comment is treated as a response to earlier review
 threads; new thread comments after that response still require attention.
 Assigned action descriptions appear under each bucket heading. Hover over other

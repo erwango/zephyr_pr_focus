@@ -21,7 +21,14 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
-vm.runInContext(`${source}\nglobalThis.signals = getSignals; globalThis.searchSpecs = buildSearchSpecs; globalThis.groupAssigned = groupAssignedPullRequests;`, sandbox);
+vm.runInContext(
+  `${source}
+globalThis.signals = getSignals;
+globalThis.searchSpecs = buildSearchSpecs;
+globalThis.groupAssigned = groupAssignedPullRequests;
+globalThis.countDashboardActions = countDashboardActions;`,
+  sandbox,
+);
 
 function pr(overrides = {}) {
   return {
@@ -114,6 +121,17 @@ test("assigned PRs are grouped once in priority order, retaining other actions",
   assert.deepEqual(pullRequests[1].actions, ["Re-review", "Reply", "Updated"]);
   assert.throws(() => sandbox.groupAssigned([{ key: "unknown", actions: ["Updated"] }]),
     /No assigned action bucket for unknown/);
+});
+
+test("dashboard total excludes initial-review-only PRs and updates", () => {
+  const pullRequests = [
+    { actions: ["Initial review"] },
+    { actions: ["Initial review", "Updated"] },
+    { actions: ["Reply", "Updated"] },
+    { actions: ["Merge conflict"] },
+    { actions: [] },
+  ];
+  assert.equal(sandbox.countDashboardActions(pullRequests), 2);
 });
 
 test("a fresh question in my thread is actionable even when the PR is not review-ready", () => {

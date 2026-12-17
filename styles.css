@@ -139,10 +139,20 @@ h1 {
 }
 
 .assigned-bucket h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin: 0 0 4px;
   color: #536159;
   font-size: 12px;
   font-weight: 620;
+}
+
+.bucket-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  font-size: 10px;
 }
 
 .bucket-description {
