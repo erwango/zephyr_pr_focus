@@ -6,6 +6,7 @@ const SEEN_PREFIX = "pr-focus-seen:";
 const TOKEN_PREFIX = "pr-focus-token:";
 const THRESHOLD_PREFIX = "pr-focus-threshold:";
 const EXPIRY_PREFIX = "pr-focus-expiry:";
+const CACHE_PREFIX = "pr-focus-cache-v1:";
 const ASSIGNED_BUCKETS = ["Reply", "Approval", "Re-review", "Initial review"];
 const ACTION_DESCRIPTIONS = {
   "Reply": "A comment or review thread may need your response.",
@@ -23,6 +24,7 @@ const elements = {
   assignedList: document.querySelector("#assigned-pull-requests"),
   authoredList: document.querySelector("#authored-pull-requests"),
   count: document.querySelector("#count"),
+  lastUpdated: document.querySelector("#last-updated"),
   viewer: document.querySelector("#viewer"),
   status: document.querySelector("#status"),
   statusHeading: document.querySelector("#status-heading"),
@@ -43,6 +45,7 @@ let activeLogin = "";
 let activeToken = "";
 let latestPullRequests = [];
 let lastRefreshAt = 0;
+let retryAfter = 0;
 let refreshTimer = 0;
 let loading = false;
 
@@ -609,7 +612,19 @@ function renderPullRequests(pullRequests) {
   elements.count.textContent = String(actionableCount);
   elements.dashboard.hidden = false;
   updateFavicon(actionableCount);
-  if (actionableCount === 0) {
+}
+
+function showLastUpdated() {
+  const updated = new Date(lastRefreshAt);
+  elements.lastUpdated.dateTime = updated.toISOString();
+  elements.lastUpdated.textContent = `Updated ${updated.toLocaleString()}`;
+  elements.lastUpdated.hidden = false;
+}
+
+function showWarnings(warnings) {
+  if (warnings.length > 0) {
+    showStatus("PR results limited", warnings.join(" "));
+  } else {
     hideStatus();
   }
 }
@@ -634,12 +649,17 @@ async function refreshDashboard({ force = false } = {}) {
 
   loading = true;
   elements.refresh.disabled = true;
+  const login = activeLogin;
+  const token = activeToken;
   try {
-    const search = await searchPullRequests(activeLogin, activeToken);
-    const details = await getPullRequestDetails(search.pullRequests, activeToken);
-    const seen = getStorageObject(`${SEEN_PREFIX}${activeLogin}`);
+    const search = await searchPullRequests(login, token);
+    const details = await getPullRequestDetails(search.pullRequests, token);
+    if (activeLogin !== login || activeToken !== token) {
+      return;
+    }
+    const seen = getStorageObject(`${SEEN_PREFIX}${login}`);
     const actionable = details
-      .map((pullRequest) => getSignals(pullRequest, activeLogin, seen))
+      .map((pullRequest) => getSignals(pullRequest, login, seen))
       .filter((pullRequest) =>
         pullRequest.relevant && (pullRequest.authored || pullRequest.actions.length > 0)
       )
@@ -652,29 +672,40 @@ async function refreshDashboard({ force = false } = {}) {
         return byPriority || Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
       });
 
-    saveStorageObject(`${SEEN_PREFIX}${activeLogin}`, seen);
-    latestPullRequests = actionable;
-    renderPullRequests(actionable);
-    hideStatus();
     const incomplete = details.filter((pullRequest) =>
       pullRequest.reviewThreads.totalCount > pullRequest.reviewThreads.nodes.length &&
-      pullRequest.author?.login?.toLowerCase() !== activeLogin.toLowerCase() &&
-      pullRequest.assignees.nodes.some((user) => user.login.toLowerCase() === activeLogin.toLowerCase())
+      pullRequest.author?.login?.toLowerCase() !== login.toLowerCase() &&
+      pullRequest.assignees.nodes.some((user) => user.login.toLowerCase() === login.toLowerCase())
     ).length;
-    if (search.overLimit || incomplete > 0) {
-      const warnings = [];
-      if (search.overLimit) {
-        warnings.push("GitHub capped a search at 1,000 results; some PRs may be missing.");
-      }
-      if (incomplete > 0) {
-        warnings.push(`${incomplete} PRs have incomplete review threads and may require attention.`);
-      }
-      showStatus("PR results limited", warnings.join(" "));
+    const warnings = [];
+    if (search.overLimit) {
+      warnings.push("GitHub capped a search at 1,000 results; some PRs may be missing.");
     }
+    if (incomplete > 0) {
+      warnings.push(`${incomplete} PRs have incomplete review threads and may require attention.`);
+    }
+
+    saveStorageObject(`${SEEN_PREFIX}${login}`, seen);
+    latestPullRequests = actionable;
     lastRefreshAt = Date.now();
-    localStorage.setItem(`pr-focus-last-refresh:${activeLogin}`, String(lastRefreshAt));
+    retryAfter = 0;
+    renderPullRequests(actionable);
+    showLastUpdated();
+    try {
+      localStorage.setItem(`${CACHE_PREFIX}${login}`, JSON.stringify({
+        pullRequests: actionable,
+        updatedAt: lastRefreshAt,
+        warnings,
+      }));
+    } catch (error) {
+      warnings.push(`Results could not be saved for reopening: ${error.message}`);
+    }
+    showWarnings(warnings);
   } catch (error) {
-    showStatus("GitHub unavailable", error.message);
+    if (activeLogin === login && activeToken === token) {
+      retryAfter = Date.now() + REFRESH_INTERVAL;
+      showStatus("GitHub unavailable", error.message);
+    }
   } finally {
     loading = false;
     elements.refresh.disabled = false;
@@ -692,7 +723,7 @@ function scheduleRefresh() {
     return;
   }
 
-  const delay = Math.max(0, lastRefreshAt + REFRESH_INTERVAL - Date.now());
+  const delay = Math.max(0, lastRefreshAt + REFRESH_INTERVAL - Date.now(), retryAfter - Date.now());
   refreshTimer = window.setTimeout(() => refreshDashboard(), delay);
 }
 
@@ -702,6 +733,11 @@ async function connect(token) {
     const login = await getViewer(token);
     activeLogin = login;
     activeToken = token;
+    latestPullRequests = [];
+    lastRefreshAt = 0;
+    retryAfter = 0;
+    elements.dashboard.hidden = true;
+    elements.lastUpdated.hidden = true;
     localStorage.setItem(`${TOKEN_PREFIX}${login}`, token);
     localStorage.setItem(ACTIVE_LOGIN_KEY, login);
     elements.viewer.textContent = login;
@@ -714,7 +750,6 @@ async function connect(token) {
     elements.tokenExpiry.value = localStorage.getItem(`${EXPIRY_PREFIX}${login}`) || "";
     updateTokenExpiry();
     elements.settings.hidden = true;
-    elements.dashboard.hidden = false;
     await refreshDashboard({ force: true });
   } catch (error) {
     showStatus("GitHub unavailable", error.message);
@@ -727,12 +762,16 @@ function disconnect() {
     localStorage.removeItem(`${TOKEN_PREFIX}${activeLogin}`);
     localStorage.removeItem(`${THRESHOLD_PREFIX}${activeLogin}`);
     localStorage.removeItem(`${EXPIRY_PREFIX}${activeLogin}`);
+    localStorage.removeItem(`${CACHE_PREFIX}${activeLogin}`);
+    localStorage.removeItem(`pr-focus-last-refresh:${activeLogin}`);
   }
   localStorage.removeItem(ACTIVE_LOGIN_KEY);
   activeLogin = "";
   activeToken = "";
   latestPullRequests = [];
   lastRefreshAt = 0;
+  retryAfter = 0;
+  elements.lastUpdated.hidden = true;
   elements.viewer.hidden = true;
   elements.tokenExpiry.value = "";
   elements.tokenExpiry.disabled = true;
@@ -775,7 +814,6 @@ async function start() {
 
   activeLogin = login;
   activeToken = token;
-  lastRefreshAt = Number(localStorage.getItem(`pr-focus-last-refresh:${login}`)) || 0;
   elements.viewer.textContent = login;
   elements.viewer.hidden = false;
   elements.tokenExpiry.disabled = false;
@@ -785,8 +823,39 @@ async function start() {
   elements.threshold.value = localStorage.getItem(`${THRESHOLD_PREFIX}${login}`) || "3";
   elements.tokenExpiry.value = localStorage.getItem(`${EXPIRY_PREFIX}${login}`) || "";
   updateTokenExpiry();
-  showStatus("Loading PRs");
-  await refreshDashboard({ force: true });
+  let cached = null;
+  try {
+    const saved = localStorage.getItem(`${CACHE_PREFIX}${login}`);
+    if (saved) {
+      cached = JSON.parse(saved);
+      if (!Array.isArray(cached.pullRequests) || !Array.isArray(cached.warnings) ||
+          !Number.isFinite(cached.updatedAt) || cached.updatedAt <= 0 ||
+          cached.updatedAt > Date.now()) {
+        throw new Error("Invalid saved results.");
+      }
+    }
+  } catch (error) {
+    console.warn("Could not restore saved PR results:", error);
+    cached = null;
+  }
+  if (cached) {
+    const seen = getStorageObject(`${SEEN_PREFIX}${login}`);
+    latestPullRequests = cached.pullRequests.map((pullRequest) => ({
+      ...pullRequest,
+      actions: pullRequest.actions.filter((action) =>
+        action !== "Updated" || !seen[pullRequest.key] ||
+        Date.parse(pullRequest.updatedAt) > Date.parse(seen[pullRequest.key])
+      ),
+    }));
+    lastRefreshAt = cached.updatedAt;
+    renderPullRequests(latestPullRequests);
+    showLastUpdated();
+    showWarnings(cached.warnings);
+    scheduleRefresh();
+  } else {
+    showStatus("Loading PRs");
+    await refreshDashboard({ force: true });
+  }
 }
 
 start();

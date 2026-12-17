@@ -45,6 +45,13 @@ threads; new thread comments after that response still require attention.
 Assigned action descriptions appear under each bucket heading. Hover over other
 action labels for their descriptions.
 
+The last results are saved in the browser, separately for each user, and shown
+immediately on reopening with their update time. Results may be stale until a
+refresh completes. The dashboard refreshes when active after 20 minutes, or
+immediately when Refresh is clicked. Disconnect removes the saved results.
+Saved PR details are accessible to anyone with access to the browser profile or
+an extension that can read this site.
+
 These are heuristics, not proof that every comment is answered or that an
 approval is needed: GitHub does not provide resolution state for general
 conversation comments or identify the exact missing approval. Fine-grained

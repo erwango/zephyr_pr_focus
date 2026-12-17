@@ -123,6 +123,11 @@ h1 {
   margin-bottom: 14px;
 }
 
+.last-updated {
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .dashboard-section {
   margin-top: 26px;
 }
