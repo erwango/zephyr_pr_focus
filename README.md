@@ -15,12 +15,14 @@ read-only token and do not connect from a shared browser. **Disconnect** removes
 the saved token.
 
 The app identifies review requests, submitted reviews, head commits, CI status,
-review-thread resolution, and direct `@username` conversation mentions. GitHub
-does not provide explicit reply/resolution state for general PR conversation
-comments, so those are only a signal. A `+` on a thread count means the API
-returned a partial thread/comment list. A `REVIEW_REQUIRED` decision does not
-reveal which person or exact approval count is still needed; the dashboard flags
-it only when the signed-in user is assigned or requested.
+review-thread resolution, and direct `@username` conversation mentions. The
+latest conversation comment from someone else is also surfaced on PRs authored
+by the signed-in user. GitHub does not provide explicit reply/resolution state
+for general PR conversation comments, so those are only a signal. A `+` on a
+thread count means the API returned a partial thread/comment list. A
+`REVIEW_REQUIRED` decision does not reveal which person or exact approval count
+is still needed; the dashboard flags it only when the signed-in user is assigned
+or requested.
 
 ## Deployment
 

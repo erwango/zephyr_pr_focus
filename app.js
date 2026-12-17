@@ -268,8 +268,11 @@ function getThreadSignals(pullRequest, login) {
   return { unresolved, followUp, directQuestion, incomplete };
 }
 
-function getConversationSignal(pullRequest, login) {
+function getConversationSignal(pullRequest, login, authored) {
   const comments = pullRequest.comments.nodes;
+  const latest = comments.at(-1);
+  const latestFromOther =
+    latest && latest.author?.login?.toLowerCase() !== login.toLowerCase();
   const lastUserReplyAt = comments.reduce((latest, comment) => {
     if (comment.author?.login?.toLowerCase() === login.toLowerCase()) {
       return Math.max(latest, Date.parse(comment.createdAt));
@@ -277,7 +280,7 @@ function getConversationSignal(pullRequest, login) {
     return latest;
   }, 0);
 
-  return comments.some((comment) => {
+  const directMention = comments.some((comment) => {
     const author = comment.author?.login?.toLowerCase();
     return (
       author !== login.toLowerCase() &&
@@ -285,6 +288,7 @@ function getConversationSignal(pullRequest, login) {
       Date.parse(comment.createdAt) > lastUserReplyAt
     );
   });
+  return directMention || (authored && latestFromOther);
 }
 
 function getSignals(pullRequest, login, seen) {
@@ -303,7 +307,7 @@ function getSignals(pullRequest, login, seen) {
   );
   const authored = pullRequest.author?.login?.toLowerCase() === login.toLowerCase();
   const threadSignals = getThreadSignals(pullRequest, login);
-  const conversationNeedsReply = getConversationSignal(pullRequest, login);
+  const conversationNeedsReply = getConversationSignal(pullRequest, login, authored);
   const latestDecisionReview = reviews
     .filter((review) => review.state !== "COMMENTED")
     .sort((left, right) => Date.parse(right.submittedAt) - Date.parse(left.submittedAt))[0];
