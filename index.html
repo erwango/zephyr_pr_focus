@@ -63,6 +63,44 @@
           <h1 id="dashboard-heading">PR focus</h1>
           <span id="count" class="count" title="Actionable PRs" aria-label="Actionable PRs"></span>
         </div>
+        <details class="legend">
+          <summary>Label guide</summary>
+          <dl class="legend-items">
+            <div>
+              <dt><span class="action urgent">Reply</span></dt>
+              <dd>A comment or review thread may need your response.</dd>
+            </div>
+            <div>
+              <dt><span class="action review">Initial review</span></dt>
+              <dd>An assigned PR appears ready for your first review.</dd>
+            </div>
+            <div>
+              <dt><span class="action review">Re-review</span></dt>
+              <dd>An assigned PR appears ready for another review after a head change.</dd>
+            </div>
+            <div>
+              <dt><span class="action review">Approval</span></dt>
+              <dd>You reviewed the current head; an approval may still be needed.</dd>
+            </div>
+            <div>
+              <dt><span class="action urgent">Changes requested</span></dt>
+              <dd>A reviewer requested changes since your PR's latest commit.</dd>
+            </div>
+            <div>
+              <dt><span class="action urgent">Merge conflict</span></dt>
+              <dd>Your PR conflicts with its target branch.</dd>
+            </div>
+            <div>
+              <dt><span class="action urgent">CI failed</span></dt>
+              <dd>A commit status failed on your PR; GitHub Actions checks may be missing.</dd>
+            </div>
+            <div>
+              <dt><span class="action updated">Updated</span></dt>
+              <dd>An actionable PR changed since it was first seen or last opened here.</dd>
+            </div>
+          </dl>
+          <p>Reply and review labels are estimates; check the PR before acting.</p>
+        </details>
         <section class="dashboard-section" aria-labelledby="assigned-heading">
           <h2 id="assigned-heading">Assigned to me</h2>
           <div id="assigned-pull-requests" class="pull-requests"></div>
