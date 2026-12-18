@@ -112,3 +112,19 @@ test("the assigned parent section is hidden only when it has no PRs", async () =
   app.renderPullRequests(pullRequests);
   assert.equal(elements.get("#assigned-section").hidden, false);
 });
+
+test("cached Updated badges use external activity rather than the PR timestamp", async () => {
+  for (const [activityAt, expectedCount] of [
+    ["2026-01-01T00:00:00Z", "0"],
+    ["2026-01-03T00:00:00Z", "1"],
+  ]) {
+    const { app, elements, values } = dashboard(Date.now());
+    const key = "pr-focus-cache-v1:me";
+    const cached = JSON.parse(values.get(key));
+    cached.pullRequests[0].updatedAt = "2026-01-04T00:00:00Z";
+    cached.pullRequests[0].updateActivityAt = Date.parse(activityAt);
+    values.set(key, JSON.stringify(cached));
+    await app.start();
+    assert.equal(elements.get("#count").textContent, expectedCount);
+  }
+});

@@ -159,9 +159,36 @@ test("a fresh question in my thread is actionable even when the PR is not review
 test("an update is a badge, not an action by itself", () => {
   const seen = { "org/repo#1": "2026-01-01T00:00:00Z" };
   assert.deepEqual(actions(pr({ reviews: { nodes: [review("APPROVED")] } }), { ...seen }), []);
-  assert.deepEqual(actions(pr(), { ...seen }), ["Initial review", "Updated"]);
+  assert.deepEqual(actions(pr({
+    comments: { nodes: [comment("author", "Ready")] },
+  }), { ...seen }), ["Initial review", "Updated"]);
 });
 
+test("own conversation, thread comments and reviews do not create Updated", () => {
+  const pullRequest = pr({
+    author: { login: "me" },
+    mergeable: "CONFLICTING",
+    comments: { nodes: [comment("ME", "My reply", "2026-01-05T00:00:00Z")] },
+    reviews: { nodes: [review("COMMENTED", "head", "2026-01-05T00:00:00Z", "me")] },
+    reviewThreads: { totalCount: 1, nodes: [thread(comment("me", "Fixed", "2026-01-05T00:00:00Z"))] },
+  });
+  const seen = { "org/repo#1": "2026-01-02T00:00:00Z" };
+  assert.deepEqual(actions(pullRequest, { ...seen }), ["Merge conflict"]);
+  pullRequest.comments.nodes.unshift(comment("reviewer", "Thanks", "2026-01-04T00:00:00Z"));
+  assert.deepEqual(actions(pullRequest, { ...seen }), ["Merge conflict", "Updated"]);
+});
+
+test("external thread comments, reviews and new commits still create Updated", () => {
+  const seen = { "org/repo#1": "2026-01-02T00:00:00Z" };
+  for (const overrides of [
+    { reviewThreads: { totalCount: 1, nodes: [thread(comment("reviewer", "Thanks"))] } },
+    { reviews: { nodes: [review("APPROVED", "head", "2026-01-04T00:00:00Z", "reviewer")] } },
+    { commits: { nodes: [{ commit: { oid: "new", committedDate: "2026-01-04T00:00:00Z" } }] } },
+  ]) {
+    assert.ok(actions(pr({ author: { login: "me" }, mergeable: "CONFLICTING", ...overrides }),
+      { ...seen }).includes("Updated"));
+  }
+});
 test("re-review and approval reflect the latest user decision", () => {
   assert.deepEqual(actions(pr({ reviews: { nodes: [review("COMMENTED", "old")] } })), ["Re-review"]);
   assert.deepEqual(actions(pr({ reviews: { nodes: [review("COMMENTED")] } })), ["Approval"]);

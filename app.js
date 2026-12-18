@@ -19,7 +19,7 @@ const ACTION_DESCRIPTIONS = {
   "Merge conflict": "Your PR conflicts with its target branch.",
   "Merge blocked": "A label prevents merging; this is separate from build, test, or compliance failures.",
   "CI failed": "A commit status or check run failed on your PR.",
-  "Updated": "An actionable PR changed since it was first seen or last opened here.",
+  "Updated": "New comments or reviews by others, or a new commit, since first seen or last opened here.",
 };
 
 const elements = {
@@ -371,6 +371,25 @@ function getCurrentHead(pullRequest) {
   return pullRequest.commits.nodes[0]?.commit || null;
 }
 
+function getUpdateActivityAt(pullRequest, login) {
+  const comments = [
+    ...pullRequest.comments.nodes,
+    ...pullRequest.reviewThreads.nodes.flatMap((thread) => thread.comments.nodes),
+  ];
+  const activity = [
+    ...comments.map((comment) => ({ author: comment.author, at: comment.createdAt })),
+    ...pullRequest.reviews.nodes.map((review) => ({
+      author: review.author, at: review.submittedAt,
+    })),
+  ];
+  const timestamps = activity
+    .filter((item) => item.author?.login?.toLowerCase() !== login.toLowerCase())
+    .map((item) => Date.parse(item.at))
+    .filter(Number.isFinite);
+  const commitTime = Date.parse(getCurrentHead(pullRequest)?.committedDate);
+  return Math.max(0, Number.isFinite(commitTime) ? commitTime : 0, ...timestamps);
+}
+
 function getThreadSignals(pullRequest, login, lastReviewAt, lastAuthorCommentAt) {
   const author = pullRequest.author?.login?.toLowerCase();
   const threads = pullRequest.reviewThreads.nodes;
@@ -540,8 +559,9 @@ function getSignals(pullRequest, login, seen) {
   }
 
   const key = `${pullRequest.repository.nameWithOwner}#${pullRequest.number}`;
+  const updateActivityAt = getUpdateActivityAt(pullRequest, login);
   if (actions.length > 0 && seen[key] &&
-      Date.parse(pullRequest.updatedAt) > Date.parse(seen[key])) {
+      updateActivityAt > Date.parse(seen[key])) {
     actions.push("Updated");
   } else if (!seen[key]) {
     seen[key] = pullRequest.updatedAt;
@@ -557,6 +577,7 @@ function getSignals(pullRequest, login, seen) {
     relevant,
     authored,
     updatedAt: pullRequest.updatedAt,
+    updateActivityAt,
     number: pullRequest.number,
     title: pullRequest.title,
     url: pullRequest.url,
@@ -986,8 +1007,9 @@ async function start() {
     latestPullRequests = cached.pullRequests.map((pullRequest) => ({
       ...pullRequest,
       actions: pullRequest.actions.filter((action) =>
-        action !== "Updated" || !seen[pullRequest.key] ||
-        Date.parse(pullRequest.updatedAt) > Date.parse(seen[pullRequest.key])
+        action !== "Updated" || (Number.isFinite(pullRequest.updateActivityAt) &&
+          (!seen[pullRequest.key] ||
+            pullRequest.updateActivityAt > Date.parse(seen[pullRequest.key])))
       ),
     }));
     lastRefreshAt = cached.updatedAt;

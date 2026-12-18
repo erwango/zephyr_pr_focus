@@ -51,6 +51,11 @@ indicator count only actionable PRs carrying Updated, including authored PRs,
 but exclude initial-review-only PRs. Opening a PR from its card clears Updated
 and removes it from the total. First-seen PRs do not carry Updated until a later
 change. Bucket counts show all cards in each bucket, regardless of Updated.
+Updated is based on new conversation comments, inline comments and reviews by
+others, plus the head commit's commit time. Your own comments and reviews do not
+trigger it or clear unread activity from others. Metadata-only changes, comment
+edits and CI-only transitions do not trigger Updated. Older cached Updated badges
+are cleared until a refresh recalculates them using these activity timestamps.
 An author's later general comment is treated as a response to earlier review
 threads; new thread comments after that response still require attention.
 Assigned action descriptions appear under each bucket heading. Hover over other
