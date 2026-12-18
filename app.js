@@ -15,7 +15,7 @@ const ACTION_DESCRIPTIONS = {
   "Initial review": "An assigned PR appears ready for your first review.",
   "Changes requested": "A reviewer requested changes since your PR's latest commit.",
   "Merge conflict": "Your PR conflicts with its target branch.",
-  "CI failed": "A commit status failed on your PR; GitHub Actions checks may be missing.",
+  "CI failed": "A commit status or check run failed on your PR.",
   "Updated": "An actionable PR changed since it was first seen or last opened here.",
 };
 
@@ -236,8 +236,9 @@ function buildPullRequestQuery(id) {
   }`;
 }
 
-async function getPullRequestDetails(searchResults, token) {
+async function getPullRequestDetails(searchResults, token, login) {
   const results = [];
+  const warnings = [];
   let nextIndex = 0;
   const workerCount = Math.min(3, searchResults.length);
 
@@ -247,13 +248,79 @@ async function getPullRequestDetails(searchResults, token) {
       nextIndex += 1;
       const result = await graphql(token, buildPullRequestQuery(searchResults[index].id));
       if (result.node) {
+        const pullRequest = result.node;
+        if (pullRequest.author?.login?.toLowerCase() === login.toLowerCase()) {
+          try {
+            pullRequest.checkRunState = await getCheckRunState(pullRequest, token);
+          } catch (error) {
+            pullRequest.checkRunState = "UNKNOWN";
+            warnings.push(`CI checks unavailable for ${pullRequest.repository.nameWithOwner}#${pullRequest.number}: ${error.message}`);
+          }
+        }
         results[index] = result.node;
       }
     }
   }
 
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
-  return results.filter(Boolean);
+  return { details: results.filter(Boolean), warnings };
+}
+
+async function getCheckRunState(pullRequest, token) {
+  const head = getCurrentHead(pullRequest);
+  if (!head?.oid) {
+    throw new Error("Missing head commit");
+  }
+  const repository = pullRequest.repository.nameWithOwner.split("/").map(encodeURIComponent).join("/");
+  const url = `https://api.github.com/repos/${repository}/commits/${encodeURIComponent(head.oid)}/check-runs`;
+  let page = 1;
+  let state = null;
+  let runs;
+  do {
+    const response = await fetch(`${url}?per_page=100&page=${page}`, {
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${token}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    });
+    if (!response.ok) {
+      throw new Error(`GitHub returned HTTP ${response.status}`);
+    }
+    const payload = await response.json();
+    if (!Array.isArray(payload.check_runs)) {
+      throw new Error("GitHub returned invalid check runs");
+    }
+    runs = payload.check_runs;
+    for (const run of runs) {
+      if (["failure", "timed_out", "action_required"].includes(run.conclusion)) {
+        return "FAILURE";
+      }
+      if (run.status !== "completed") {
+        state = "PENDING";
+      } else if (!["success", "neutral", "skipped"].includes(run.conclusion) &&
+                 state !== "PENDING") {
+        state = "UNKNOWN";
+      } else if (state === null) {
+        state = "SUCCESS";
+      }
+    }
+    page++;
+  } while (runs.length === 100);
+  return state;
+}
+
+function getCiState(status, checks) {
+  if (status === "FAILURE" || status === "ERROR" || checks === "FAILURE") {
+    return "FAILURE";
+  }
+  if (status === "PENDING" || checks === "PENDING") {
+    return "PENDING";
+  }
+  if (checks === "UNKNOWN") {
+    return "UNKNOWN";
+  }
+  return checks || status || "UNKNOWN";
 }
 
 function getStorageObject(key) {
@@ -370,7 +437,7 @@ function getSignals(pullRequest, login, seen) {
     [...reviewerDecisions.values()].some((review) =>
       review.state === "CHANGES_REQUESTED" && Date.parse(review.submittedAt) >= headDate,
     );
-  const ciState = head?.status?.state;
+  const ciState = getCiState(head?.status?.state, pullRequest.checkRunState);
   const ciFailed = authored && (ciState === "FAILURE" || ciState === "ERROR");
   const lastComment = pullRequest.comments.nodes.at(-1);
   const conversationAwaitingAuthor =
@@ -548,7 +615,7 @@ function makePullRequestCard(pullRequest, bucketLabel = null) {
       ...(info.milestone ? [`Milestone: ${info.milestone}`] : []),
       ...(info.isDraft ? ["Draft"] : []),
       `Merge: ${info.mergeable === "MERGEABLE" ? "no conflicts" : info.mergeable === "CONFLICTING" ? "conflicts" : "unknown"}`,
-      `Commit status: ${info.ciState ? info.ciState.toLowerCase() : "unknown"}`,
+      `CI: ${info.ciState ? info.ciState.toLowerCase() : "unknown"}`,
     ];
     entries.forEach((entry) => {
       const item = document.createElement("span");
@@ -653,7 +720,7 @@ async function refreshDashboard({ force = false } = {}) {
   const token = activeToken;
   try {
     const search = await searchPullRequests(login, token);
-    const details = await getPullRequestDetails(search.pullRequests, token);
+    const { details, warnings } = await getPullRequestDetails(search.pullRequests, token, login);
     if (activeLogin !== login || activeToken !== token) {
       return;
     }
@@ -677,7 +744,6 @@ async function refreshDashboard({ force = false } = {}) {
       pullRequest.author?.login?.toLowerCase() !== login.toLowerCase() &&
       pullRequest.assignees.nodes.some((user) => user.login.toLowerCase() === login.toLowerCase())
     ).length;
-    const warnings = [];
     if (search.overLimit) {
       warnings.push("GitHub capped a search at 1,000 results; some PRs may be missing.");
     }

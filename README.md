@@ -35,8 +35,8 @@ Approval, Re-review, then Initial review. Other matching actions remain visible
 on the PR.
 
 All authored PRs are shown separately, with assignees, approvers, target branch,
-milestone, merge-conflict state and commit status. Pending review threads,
-changes requested on the current head, merge conflicts, commit-status failures,
+milestone, merge-conflict state and CI status. Pending review threads,
+changes requested on the current head, merge conflicts, failed commit statuses or check runs,
 and recent questions or mentions are flagged as actions. The tab count includes
 actionable PRs except those waiting for an initial review, and excludes authored
 PRs that are waiting for others. Each assigned-action bucket shows its PR count.
@@ -55,9 +55,12 @@ an extension that can read this site.
 These are heuristics, not proof that every comment is answered or that an
 approval is needed: GitHub does not provide resolution state for general
 conversation comments or identify the exact missing approval. Fine-grained
-tokens cannot read GitHub Checks, so CI failure detection is limited to commit
-statuses and may miss GitHub Actions check runs. The dashboard warns when review
-threads are incomplete or a GitHub search is capped at 1,000 results.
+tokens can read check runs for public repositories without additional permissions.
+Private repositories require **Checks: Read-only** permission; if checks cannot
+be read, the dashboard shows a warning and CI is unknown unless a commit status
+already indicates failure. Check runs add at least one REST API request per authored
+PR per refresh, in addition to the GraphQL requests. The dashboard warns when
+review threads are incomplete or a GitHub search is capped at 1,000 results.
 
 ## Deployment
 

@@ -26,7 +26,9 @@ vm.runInContext(
 globalThis.signals = getSignals;
 globalThis.searchSpecs = buildSearchSpecs;
 globalThis.groupAssigned = groupAssignedPullRequests;
-globalThis.countDashboardActions = countDashboardActions;`,
+globalThis.countDashboardActions = countDashboardActions;
+globalThis.getCheckRunState = getCheckRunState;
+globalThis.getPullRequestDetails = getPullRequestDetails;`,
   sandbox,
 );
 
@@ -210,4 +212,48 @@ test("authored merge information is separate from actionable status", () => {
   assert.equal(result.mergeInfo.milestone, "v1");
   pullRequest.mergeable = "CONFLICTING";
   assert.deepEqual(actions(pullRequest), ["Merge conflict"]);
+});
+
+test("failed check runs flag authored PRs even when a commit status is pending", () => {
+  const pullRequest = pr({
+    author: { login: "me" },
+    checkRunState: "FAILURE",
+    commits: { nodes: [{ commit: { oid: "head", committedDate: "2026-01-01T00:00:00Z", status: { state: "PENDING" } } }] },
+  });
+  assert.deepEqual(actions(pullRequest), ["CI failed"]);
+  pullRequest.checkRunState = "SUCCESS";
+  assert.deepEqual(actions(pullRequest), []);
+  pullRequest.checkRunState = "UNKNOWN";
+  pullRequest.commits.nodes[0].commit.status.state = "SUCCESS";
+  assert.equal(sandbox.signals(pullRequest, "me", {}).mergeInfo.ciState, "UNKNOWN");
+});
+
+test("check-run pagination finds failures beyond the first page", async () => {
+  const urls = [];
+  sandbox.fetch = async (url) => {
+    urls.push(url);
+    const runs = urls.length === 1
+      ? Array.from({ length: 100 }, () => ({ status: "completed", conclusion: "success" }))
+      : [{ status: "completed", conclusion: "failure" }];
+    return { ok: true, json: async () => ({ check_runs: runs }) };
+  };
+  assert.equal(await sandbox.getCheckRunState(pr(), "token"), "FAILURE");
+  assert.equal(urls.length, 2);
+  assert.match(urls[1], /page=2$/);
+  sandbox.fetch = async () => ({
+    ok: true,
+    json: async () => ({ check_runs: [{ status: "completed", conclusion: "cancelled" }] }),
+  });
+  assert.equal(await sandbox.getCheckRunState(pr(), "token"), "UNKNOWN");
+});
+
+test("inaccessible checks remain unknown and produce a warning", async () => {
+  const pullRequest = pr({ author: { login: "me" } });
+  sandbox.fetch = async (url) => url.endsWith("/graphql")
+    ? { ok: true, json: async () => ({ data: { node: pullRequest } }) }
+    : { ok: false, status: 403 };
+  const result = await sandbox.getPullRequestDetails([{ id: "1" }], "token", "me");
+  assert.equal(result.details[0].checkRunState, "UNKNOWN");
+  assert.match(result.warnings[0], /org\/repo#1: GitHub returned HTTP 403/);
+  assert.equal(sandbox.signals(result.details[0], "me", {}).mergeInfo.ciState, "UNKNOWN");
 });
