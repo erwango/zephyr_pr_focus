@@ -5,7 +5,8 @@ in the `zephyrproject-rtos` organization. GitHub Pages serves the app; each user
 connects with their own read-only GitHub token. The app does not require a fork
 or a backend.
 The collapsed **How it works** section at the bottom of the page explains
-the buckets, counts, update tracking, refresh behavior, token setup, limitations and privacy.
+the buckets, counts, update tracking, refresh behavior, limitations and privacy.
+Token-generation instructions are collapsed directly below the token input in Settings.
 
 ## GitHub access
 

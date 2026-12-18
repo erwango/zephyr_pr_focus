@@ -322,7 +322,8 @@ h1 {
   background: #f1f5fb;
 }
 
-.dashboard-help {
+.dashboard-help,
+.token-help {
   margin-top: 24px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
@@ -331,7 +332,14 @@ h1 {
   line-height: 1.6;
 }
 
-.dashboard-help summary {
+.token-help {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.dashboard-help summary,
+.token-help summary {
   color: #536159;
   cursor: pointer;
   font-weight: 650;
@@ -345,13 +353,14 @@ h1 {
 
 .dashboard-help p,
 .dashboard-help ul,
-.dashboard-help ol {
+.token-help p,
+.token-help ol {
   margin: 6px 0;
   max-width: 85ch;
 }
 
 .dashboard-help ul,
-.dashboard-help ol {
+.token-help ol {
   padding-left: 20px;
 }
 
