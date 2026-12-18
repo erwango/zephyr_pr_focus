@@ -636,6 +636,7 @@ function markAsSeen(pullRequest) {
 
 function countDashboardActions(pullRequests) {
   return pullRequests.filter((pullRequest) =>
+    pullRequest.actions.includes("Updated") &&
     pullRequest.actions.some((action) => action !== "Initial review" && action !== "Updated")
   ).length;
 }

@@ -125,14 +125,21 @@ test("assigned PRs are grouped once in priority order, retaining other actions",
     /No assigned action bucket for unknown/);
 });
 
-test("dashboard total excludes initial-review-only PRs and updates", () => {
+test("dashboard total counts only updated actionable assigned and authored cards", () => {
   const pullRequests = [
-    { actions: ["Initial review"] },
-    { actions: ["Initial review", "Updated"] },
-    { actions: ["Reply", "Updated"] },
-    { actions: ["Merge conflict"] },
-    { actions: [] },
+    { authored: false, actions: ["Initial review"] },
+    { authored: false, actions: ["Initial review", "Updated"] },
+    { authored: false, actions: ["Reply", "Updated"] },
+    { authored: false, actions: ["Reply"] },
+    { authored: false, actions: ["Re-review"] },
+    { authored: false, actions: ["Awaiting approval", "Updated"] },
+    { authored: true, actions: ["Merge conflict", "Updated"] },
+    { authored: true, actions: ["CI failed"] },
+    { authored: true, actions: ["Updated"] },
+    { authored: true, actions: [] },
   ];
+  assert.equal(sandbox.countDashboardActions(pullRequests), 3);
+  pullRequests[2].actions = ["Reply"];
   assert.equal(sandbox.countDashboardActions(pullRequests), 2);
 });
 
@@ -297,7 +304,7 @@ test("current-head approval supersedes that reviewer's older threads for assigne
   });
   assert.deepEqual(actions(pullRequest), ["Awaiting approval"]);
   const result = sandbox.signals(pullRequest, "me", {});
-  assert.equal(sandbox.countDashboardActions([result]), 1);
+  assert.equal(sandbox.countDashboardActions([result]), 0);
   pullRequest.reviewThreads.nodes[0].comments.nodes.push(
     comment("reviewer", "Another issue", "2026-01-06T00:00:00Z"),
   );

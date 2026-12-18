@@ -46,9 +46,11 @@ are indented beneath their parent heading; the assigned section is hidden when e
 All authored PRs are shown separately, with assignees, approvers, target branch,
 milestone, merge-conflict state and CI status. Pending review threads,
 changes requested on the current head, merge conflicts, failed commit statuses or check runs,
-and recent questions or mentions are flagged as actions. The tab count includes
-actionable PRs except those waiting for an initial review, and excludes authored
-PRs that are waiting for others. Each assigned-action bucket shows its PR count.
+and recent questions or mentions are flagged as actions. The page total and tab
+indicator count only actionable PRs carrying Updated, including authored PRs,
+but exclude initial-review-only PRs. Opening a PR from its card clears Updated
+and removes it from the total. First-seen PRs do not carry Updated until a later
+change. Bucket counts show all cards in each bucket, regardless of Updated.
 An author's later general comment is treated as a response to earlier review
 threads; new thread comments after that response still require attention.
 Assigned action descriptions appear under each bucket heading. Hover over other

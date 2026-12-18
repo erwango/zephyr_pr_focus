@@ -78,7 +78,7 @@ test("reopening restores cached results without requesting GitHub", async () => 
   const { app, elements, values, getTimer } = dashboard(Date.now(), () => { requests++; });
   await app.start();
   assert.equal(requests, 0);
-  assert.equal(elements.get("#count").textContent, "1");
+  assert.equal(elements.get("#count").textContent, "0");
   assert.equal(elements.get("#last-updated").hidden, false);
   assert.deepEqual(Array.from(app.getPullRequests()[0].actions), ["Reply"]);
   assert.ok(getTimer().delay > 19 * 60 * 1000);
@@ -93,11 +93,11 @@ test("stale results remain visible and failures retry after a delay", async () =
     throw new Error("offline");
   });
   await app.start();
-  assert.equal(elements.get("#count").textContent, "1");
+  assert.equal(elements.get("#count").textContent, "0");
   assert.equal(getTimer().delay, 0);
   await getTimer().callback();
   assert.equal(requests, 1);
-  assert.equal(elements.get("#count").textContent, "1");
+  assert.equal(elements.get("#count").textContent, "0");
   assert.equal(elements.get("#status-heading").textContent, "GitHub unavailable");
   assert.ok(getTimer().delay > 19 * 60 * 1000);
 });
