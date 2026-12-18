@@ -7,14 +7,17 @@ const TOKEN_PREFIX = "pr-focus-token:";
 const THRESHOLD_PREFIX = "pr-focus-threshold:";
 const EXPIRY_PREFIX = "pr-focus-expiry:";
 const CACHE_PREFIX = "pr-focus-cache-v1:";
-const ASSIGNED_BUCKETS = ["Reply", "Approval", "Re-review", "Initial review"];
+const COLLAPSED_PREFIX = "pr-focus-collapsed:";
+const ASSIGNED_BUCKETS = ["Reply", "Approval", "Awaiting approval", "Re-review", "Initial review"];
 const ACTION_DESCRIPTIONS = {
   "Reply": "A comment or review thread may need your response.",
   "Approval": "You reviewed the current head; an approval may still be needed.",
+  "Awaiting approval": "Another reviewer approved the current head; your assigned approval may still be needed.",
   "Re-review": "An assigned PR appears ready for another review after a head change.",
   "Initial review": "An assigned PR appears ready for your first review.",
   "Changes requested": "A reviewer requested changes since your PR's latest commit.",
   "Merge conflict": "Your PR conflicts with its target branch.",
+  "Merge blocked": "A label prevents merging; this is separate from build, test, or compliance failures.",
   "CI failed": "A commit status or check run failed on your PR.",
   "Updated": "An actionable PR changed since it was first seen or last opened here.",
 };
@@ -187,6 +190,7 @@ function buildPullRequestQuery(id) {
         reviewDecision
         author { login }
         repository { nameWithOwner isPrivate }
+        labels(first: 100) { nodes { name } }
         assignees(first: 100) { nodes { login } }
         reviews(last: 100) {
           totalCount
@@ -275,6 +279,7 @@ async function getCheckRunState(pullRequest, token) {
   const url = `https://api.github.com/repos/${repository}/commits/${encodeURIComponent(head.oid)}/check-runs`;
   let page = 1;
   let state = null;
+  let mergeBlocked = false;
   let runs;
   let useToken = true;
   do {
@@ -304,9 +309,15 @@ async function getCheckRunState(pullRequest, token) {
     runs = payload.check_runs;
     for (const run of runs) {
       if (["failure", "timed_out", "action_required"].includes(run.conclusion)) {
-        return "FAILURE";
-      }
-      if (run.status !== "completed") {
+        if (run.name === "Prevent Merging" && run.conclusion === "failure" &&
+            getMergeBlockers(pullRequest).length > 0) {
+          mergeBlocked = true;
+        } else {
+          state = "FAILURE";
+        }
+      } else if (state === "FAILURE") {
+        continue;
+      } else if (run.status !== "completed") {
         state = "PENDING";
       } else if (!["success", "neutral", "skipped"].includes(run.conclusion) &&
                  state !== "PENDING") {
@@ -317,7 +328,17 @@ async function getCheckRunState(pullRequest, token) {
     }
     page++;
   } while (runs.length === 100);
-  return state;
+  return state === null && mergeBlocked ? "BLOCKED" : state;
+}
+
+function getMergeBlockers(pullRequest) {
+  if (pullRequest.repository.nameWithOwner !== "zephyrproject-rtos/zephyr") {
+    return [];
+  }
+  const blockingLabels = ["DNM", "DNM (manifest)", "TSC", "Architecture Review", "dev-review"];
+  return (pullRequest.labels?.nodes || [])
+    .map((label) => label.name)
+    .filter((name) => blockingLabels.includes(name) || name.startsWith("block:"));
 }
 
 function getCiState(status, checks) {
@@ -448,6 +469,7 @@ function getSignals(pullRequest, login, seen) {
       review.state === "CHANGES_REQUESTED" && Date.parse(review.submittedAt) >= headDate,
     );
   const ciState = getCiState(head?.status?.state, pullRequest.checkRunState);
+  const mergeBlockers = getMergeBlockers(pullRequest);
   const ciFailed = authored && (ciState === "FAILURE" || ciState === "ERROR");
   const lastComment = pullRequest.comments.nodes.at(-1);
   const conversationAwaitingAuthor =
@@ -461,6 +483,9 @@ function getSignals(pullRequest, login, seen) {
   if (ciFailed) {
     actions.push("CI failed");
   }
+  if (authored && mergeBlockers.length > 0) {
+    actions.push("Merge blocked");
+  }
   if (changesRequested) {
     actions.push("Changes requested");
   }
@@ -471,7 +496,36 @@ function getSignals(pullRequest, login, seen) {
   const readyForReview =
     !authored && !pullRequest.isDraft && !threadSignals.incomplete &&
     !threadSignals.awaitingAuthor && !conversationAwaitingAuthor && assignee;
-  if (readyForReview && head) {
+  const approvalAfter = (comment) => {
+    const decision = reviewerDecisions.get(comment.author?.login?.toLowerCase());
+    return decision?.state === "APPROVED" && decision.commit?.oid === head?.oid &&
+      Date.parse(decision.submittedAt) > Date.parse(comment.createdAt);
+  };
+  const approvedByOther = [...reviewerDecisions.values()].some((review) =>
+    review.state === "APPROVED" && review.commit?.oid === head?.oid &&
+    review.author.login.toLowerCase() !== login.toLowerCase() &&
+    review.author.login.toLowerCase() !== pullRequest.author?.login?.toLowerCase()
+  );
+  const awaitingApproval =
+    !authored && assignee && !pullRequest.isDraft && head && approvedByOther &&
+    pullRequest.reviewDecision === "REVIEW_REQUIRED" && !threadSignals.incomplete &&
+    pullRequest.reviews.totalCount <= pullRequest.reviews.nodes.length &&
+    latestUserDecision?.state !== "CHANGES_REQUESTED" &&
+    !(latestUserDecision?.state === "APPROVED" && latestUserDecision.commit?.oid === head.oid) &&
+    ![...reviewerDecisions.values()].some((review) => review.state === "CHANGES_REQUESTED") &&
+    pullRequest.reviewThreads.nodes.every((thread) => {
+      const latest = thread.comments.nodes.at(-1);
+      return thread.isResolved || (latest &&
+        (latest.author?.login?.toLowerCase() === pullRequest.author?.login?.toLowerCase() ||
+          approvalAfter(latest)));
+    }) &&
+    (!conversationAwaitingAuthor || approvalAfter(lastComment) ||
+      (lastComment.author?.login === "github-actions" &&
+        lastComment.body.includes("<!-- zephyr-reviewer -->") &&
+        /Findings:\*\* 0\b/.test(lastComment.body)));
+  if (awaitingApproval) {
+    actions.push("Awaiting approval");
+  } else if (readyForReview && head) {
     if (!latestUserReview) {
       actions.push("Initial review");
     } else if (!userReviewedHead) {
@@ -516,12 +570,13 @@ function getSignals(pullRequest, login, seen) {
       reviewDecision: pullRequest.reviewDecision,
       isDraft: pullRequest.isDraft,
       ciState,
+      mergeBlockers,
     } : null,
   };
 }
 
 function priority(pr) {
-  const order = ["Merge conflict", "CI failed", "Changes requested", ...ASSIGNED_BUCKETS, "Updated"];
+  const order = ["Merge conflict", "CI failed", "Merge blocked", "Changes requested", ...ASSIGNED_BUCKETS, "Updated"];
   return Math.min(...pr.actions.map((action) => order.findIndex((item) => action.startsWith(item))));
 }
 
@@ -538,7 +593,8 @@ function groupAssignedPullRequests(pullRequests) {
 }
 
 function actionClass(action) {
-  if (action === "Merge conflict" || action === "CI failed" || action === "Changes requested" || action === "Reply") {
+  if (action === "Merge conflict" || action === "CI failed" || action === "Merge blocked" ||
+      action === "Changes requested" || action === "Reply") {
     return "urgent";
   }
   if (action === "Updated") {
@@ -626,6 +682,7 @@ function makePullRequestCard(pullRequest, bucketLabel = null) {
       ...(info.isDraft ? ["Draft"] : []),
       `Merge: ${info.mergeable === "MERGEABLE" ? "no conflicts" : info.mergeable === "CONFLICTING" ? "conflicts" : "unknown"}`,
       `CI: ${info.ciState ? info.ciState.toLowerCase() : "unknown"}`,
+      ...(info.mergeBlockers?.length ? [`Blocked: ${info.mergeBlockers.join(", ")}`] : []),
     ];
     entries.forEach((entry) => {
       const item = document.createElement("span");
@@ -665,14 +722,21 @@ function renderPullRequests(pullRequests) {
   const buckets = groupAssignedPullRequests(assigned)
     .filter((bucket) => bucket.pullRequests.length > 0)
     .map((bucket) => {
-      const section = document.createElement("section");
+      const section = document.createElement("details");
       section.className = "assigned-bucket";
+      const saved = localStorage.getItem(`${COLLAPSED_PREFIX}${activeLogin}:${bucket.label}`);
+      section.open = saved === null ? bucket.label !== "Initial review" : saved !== "true";
+      section.addEventListener("toggle", () => {
+        localStorage.setItem(`${COLLAPSED_PREFIX}${activeLogin}:${bucket.label}`, String(!section.open));
+      });
+      const summary = document.createElement("summary");
       const heading = document.createElement("h3");
       heading.textContent = bucket.label;
       const count = document.createElement("span");
       count.className = "count bucket-count";
       count.textContent = String(bucket.pullRequests.length);
       heading.append(count);
+      summary.append(heading);
       const description = document.createElement("p");
       description.className = "bucket-description";
       description.textContent = ACTION_DESCRIPTIONS[bucket.label];
@@ -681,7 +745,7 @@ function renderPullRequests(pullRequests) {
       list.append(...bucket.pullRequests.map((pullRequest) =>
         makePullRequestCard(pullRequest, bucket.label)
       ));
-      section.append(heading, description, list);
+      section.append(summary, description, list);
       return section;
     });
   elements.assignedList.replaceChildren(...buckets);

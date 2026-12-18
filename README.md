@@ -31,8 +31,15 @@ approve. The conversation condition also passes when there are no comments.
 An unanswered question addressed to the user is also shown. An update alone is
 not actionable; it is marked only on PRs with another action.
 Assigned PRs appear once in the highest-priority matching bucket: Reply,
-Approval, Re-review, then Initial review. Other matching actions remain visible
-on the PR.
+Approval, Awaiting approval, Re-review, then Initial review. Other matching
+actions remain visible on the PR. Awaiting approval identifies assigned PRs
+with another reviewer's approval on the current head and no outstanding
+change requests. Older threads from that reviewer no longer block this bucket
+when their current-head approval follows the thread's latest comment.
+The Zephyr review bot's no-findings summary does not block this bucket.
+This is a review signal, not proof that your approval is the only merge requirement.
+Buckets can be collapsed; Initial review starts collapsed. Each user's choices
+are saved in the browser. Cards use compact spacing to reduce scrolling.
 
 All authored PRs are shown separately, with assignees, approvers, target branch,
 milestone, merge-conflict state and CI status. Pending review threads,
@@ -44,6 +51,14 @@ An author's later general comment is treated as a response to earlier review
 threads; new thread comments after that response still require attention.
 Assigned action descriptions appear under each bucket heading. Hover over other
 action labels for their descriptions.
+
+For Zephyr PRs, blocking labels (DNM, DNM (manifest), TSC, Architecture Review,
+dev-review, and block: labels) produce a separate Merge blocked badge.
+A failed Prevent Merging check with one of these labels is not a test failure.
+Other failing checks, including unrecognized failures, still produce CI failed.
+Both badges appear when a PR has a merge blocker and a failing build, test, or
+compliance check. This does not distinguish code defects from infrastructure
+failures, which would require inspecting logs.
 
 The last results are saved in the browser, separately for each user, and shown
 immediately on reopening with their update time. Results may be stale until a

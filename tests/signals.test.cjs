@@ -117,9 +117,9 @@ test("assigned PRs are grouped once in priority order, retaining other actions",
   ];
   const buckets = sandbox.groupAssigned(pullRequests);
   assert.deepEqual(Array.from(buckets, (bucket) => bucket.label),
-    ["Reply", "Approval", "Re-review", "Initial review"]);
+    ["Reply", "Approval", "Awaiting approval", "Re-review", "Initial review"]);
   assert.deepEqual(Array.from(buckets, (bucket) => Array.from(bucket.pullRequests, (item) => item.key)),
-    [["multiple"], ["approval"], ["review"], ["initial"]]);
+    [["multiple"], ["approval"], [], ["review"], ["initial"]]);
   assert.deepEqual(pullRequests[1].actions, ["Re-review", "Reply", "Updated"]);
   assert.throws(() => sandbox.groupAssigned([{ key: "unknown", actions: ["Updated"] }]),
     /No assigned action bucket for unknown/);
@@ -287,4 +287,56 @@ test("private repositories and rate-limited requests do not retry anonymously", 
     await assert.rejects(sandbox.getCheckRunState(pullRequest, "token"), /HTTP 403: Access denied/);
     assert.equal(requests, 1);
   }
+});
+
+test("current-head approval supersedes that reviewer's older threads for assigned approval", () => {
+  const pullRequest = pr({
+    reviews: { totalCount: 1, nodes: [review("APPROVED", "head", "2026-01-05T00:00:00Z", "reviewer")] },
+    reviewThreads: { totalCount: 1, nodes: [thread(comment("reviewer", "Please fix"))] },
+    comments: { nodes: [comment("github-actions", "<!-- zephyr-reviewer -->\n**Findings:** 0", "2026-01-02T00:00:00Z")] },
+  });
+  assert.deepEqual(actions(pullRequest), ["Awaiting approval"]);
+  const result = sandbox.signals(pullRequest, "me", {});
+  assert.equal(sandbox.countDashboardActions([result]), 1);
+  pullRequest.reviewThreads.nodes[0].comments.nodes.push(
+    comment("reviewer", "Another issue", "2026-01-06T00:00:00Z"),
+  );
+  assert.deepEqual(actions(pullRequest), []);
+});
+
+test("assigned approval does not ignore another reviewer's feedback or stale approvals", () => {
+  const pullRequest = pr({
+    reviews: { totalCount: 1, nodes: [review("APPROVED", "head", "2026-01-05T00:00:00Z", "reviewer")] },
+    reviewThreads: { totalCount: 1, nodes: [thread(comment("other", "Please fix"))] },
+  });
+  assert.deepEqual(actions(pullRequest), []);
+  pullRequest.reviewThreads = { totalCount: 0, nodes: [] };
+  pullRequest.reviews.nodes[0].commit.oid = "old";
+  assert.deepEqual(actions(pullRequest), ["Initial review"]);
+  pullRequest.reviews.nodes[0].commit.oid = "head";
+  pullRequest.reviews.nodes.push(review("APPROVED"));
+  pullRequest.reviews.totalCount++;
+  assert.deepEqual(actions(pullRequest), []);
+});
+
+test("metadata blockers are separate from CI failures and unknown failures remain CI failures", async () => {
+  const pullRequest = pr({
+    author: { login: "me" },
+    repository: { nameWithOwner: "zephyrproject-rtos/zephyr" },
+    labels: { nodes: [{ name: "DNM" }] },
+  });
+  let runs = [
+    { name: "Prevent Merging", status: "completed", conclusion: "failure" },
+    { name: "Twister", status: "completed", conclusion: "success" },
+  ];
+  sandbox.fetch = async () => ({ ok: true, json: async () => ({ check_runs: runs }) });
+  pullRequest.checkRunState = await sandbox.getCheckRunState(pullRequest, "token");
+  assert.deepEqual(actions(pullRequest), ["Merge blocked"]);
+  runs.push({ name: "Twister", status: "completed", conclusion: "failure" });
+  pullRequest.checkRunState = await sandbox.getCheckRunState(pullRequest, "token");
+  assert.deepEqual(actions(pullRequest), ["CI failed", "Merge blocked"]);
+  pullRequest.labels.nodes = [];
+  runs = [{ name: "Prevent Merging", status: "completed", conclusion: "failure" }];
+  pullRequest.checkRunState = await sandbox.getCheckRunState(pullRequest, "token");
+  assert.deepEqual(actions(pullRequest), ["CI failed"]);
 });
