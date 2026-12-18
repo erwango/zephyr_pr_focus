@@ -56,6 +56,10 @@ These are heuristics, not proof that every comment is answered or that an
 approval is needed: GitHub does not provide resolution state for general
 conversation comments or identify the exact missing approval. Fine-grained
 tokens can read check runs for public repositories without additional permissions.
+If the token is denied access to public checks, the dashboard retries that request
+without authentication. These fallback requests share GitHub's unauthenticated
+limit of 60 REST requests per hour per public IP address. Rate-limit errors are
+shown rather than retried anonymously.
 Private repositories require **Checks: Read-only** permission; if checks cannot
 be read, the dashboard shows a warning and CI is unknown unless a commit status
 already indicates failure. Check runs add at least one REST API request per authored

@@ -251,9 +251,40 @@ test("inaccessible checks remain unknown and produce a warning", async () => {
   const pullRequest = pr({ author: { login: "me" } });
   sandbox.fetch = async (url) => url.endsWith("/graphql")
     ? { ok: true, json: async () => ({ data: { node: pullRequest } }) }
-    : { ok: false, status: 403 };
+    : { ok: false, status: 403, headers: { get: () => null }, json: async () => ({ message: "Resource not accessible by personal access token" }) };
   const result = await sandbox.getPullRequestDetails([{ id: "1" }], "token", "me");
   assert.equal(result.details[0].checkRunState, "UNKNOWN");
   assert.match(result.warnings[0], /org\/repo#1: GitHub returned HTTP 403/);
   assert.equal(sandbox.signals(result.details[0], "me", {}).mergeInfo.ciState, "UNKNOWN");
+});
+
+test("public checks retry without a token after a permission rejection", async () => {
+  const authorizations = [];
+  sandbox.fetch = async (url, options) => {
+    authorizations.push(options.headers.Authorization);
+    return authorizations.length === 1
+      ? { ok: false, status: 403, headers: { get: () => null } }
+      : { ok: true, json: async () => ({
+        check_runs: [{ status: "completed", conclusion: "failure" }],
+      }) };
+  };
+  const pullRequest = pr({ repository: { nameWithOwner: "org/repo", isPrivate: false } });
+  assert.equal(await sandbox.getCheckRunState(pullRequest, "token"), "FAILURE");
+  assert.deepEqual(authorizations, ["Bearer token", undefined]);
+});
+
+test("private repositories and rate-limited requests do not retry anonymously", async () => {
+  for (const [isPrivate, remaining] of [[true, "10"], [false, "0"]]) {
+    let requests = 0;
+    sandbox.fetch = async () => {
+      requests++;
+      return {
+        ok: false, status: 403, headers: { get: () => remaining },
+        json: async () => ({ message: "Access denied" }),
+      };
+    };
+    const pullRequest = pr({ repository: { nameWithOwner: "org/repo", isPrivate } });
+    await assert.rejects(sandbox.getCheckRunState(pullRequest, "token"), /HTTP 403: Access denied/);
+    assert.equal(requests, 1);
+  }
 });

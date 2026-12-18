@@ -186,7 +186,7 @@ function buildPullRequestQuery(id) {
         milestone { title }
         reviewDecision
         author { login }
-        repository { nameWithOwner }
+        repository { nameWithOwner isPrivate }
         assignees(first: 100) { nodes { login } }
         reviews(last: 100) {
           totalCount
@@ -276,16 +276,26 @@ async function getCheckRunState(pullRequest, token) {
   let page = 1;
   let state = null;
   let runs;
+  let useToken = true;
   do {
-    const response = await fetch(`${url}?per_page=100&page=${page}`, {
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${token}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
-    });
+    const headers = {
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    };
+    if (useToken) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    let response = await fetch(`${url}?per_page=100&page=${page}`, { headers });
+    if (useToken && response.status === 403 &&
+        response.headers.get("x-ratelimit-remaining") !== "0" &&
+        pullRequest.repository.isPrivate === false) {
+      useToken = false;
+      delete headers.Authorization;
+      response = await fetch(`${url}?per_page=100&page=${page}`, { headers });
+    }
     if (!response.ok) {
-      throw new Error(`GitHub returned HTTP ${response.status}`);
+      const error = await response.json();
+      throw new Error(`GitHub returned HTTP ${response.status}${error.message ? `: ${error.message}` : ""}`);
     }
     const payload = await response.json();
     if (!Array.isArray(payload.check_runs)) {
