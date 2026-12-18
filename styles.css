@@ -322,6 +322,37 @@ h1 {
   background: #f1f5fb;
 }
 
+.dashboard-help {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.dashboard-help summary {
+  color: #536159;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.dashboard-help h2 {
+  margin: 16px 0 6px;
+  color: #17231d;
+  font-size: 13px;
+}
+
+.dashboard-help p,
+.dashboard-help ul {
+  margin: 6px 0;
+  max-width: 85ch;
+}
+
+.dashboard-help ul {
+  padding-left: 20px;
+}
+
 .status {
   display: grid;
   justify-items: center;

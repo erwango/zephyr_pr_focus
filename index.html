@@ -73,6 +73,76 @@
           <div id="authored-pull-requests" class="pull-requests"></div>
         </section>
       </section>
+      <details class="dashboard-help">
+        <summary>How it works</summary>
+        <h2>What appears</h2>
+        <p>PR focus looks for open PRs assigned to you or authored by you across
+          zephyrproject-rtos repositories. It does not show every notification or review request.
+          Assigned to me groups possible review work; My PRs shows all your open PRs,
+          including those waiting for others.</p>
+
+        <h2>Assigned buckets</h2>
+        <ul>
+          <li><strong>Reply:</strong> a comment or review thread may need your response.</li>
+          <li><strong>Approval:</strong> you reviewed the current commit, but may still need
+            to approve.</li>
+          <li><strong>Awaiting approval:</strong> another reviewer approved the current commit;
+            your assigned approval may still be needed.</li>
+          <li><strong>Re-review:</strong> an assigned PR appears ready for review after
+            a commit change.</li>
+          <li><strong>Initial review:</strong> an assigned PR appears ready for your first review.</li>
+        </ul>
+        <p>A PR appears once, in its highest-priority matching bucket in the order above.
+          Other matching actions remain as badges. Review work generally waits for the author
+          to answer feedback. A reviewer's later approval can supersede their older thread
+          comments for Awaiting approval. Buckets can be collapsed; Initial review starts
+          collapsed and your choices are saved in this browser.</p>
+
+        <h2>Updated and counts</h2>
+        <p><strong>Updated</strong> means a new comment or review by someone else, or a newer
+          head commit time, since the PR was first seen or last opened from its card.
+          Your own comments and reviews do not trigger it. Opening a card clears Updated;
+          simply opening the dashboard does not. First-seen cards are not marked Updated.
+          Metadata changes, edited comments and CI-only changes do not trigger Updated.</p>
+        <p>The <strong>page total and browser-tab indicator</strong> count only Updated cards
+          with an action other than Initial review, including your own PRs.
+          Bucket counts include every card in that bucket, so they need not add up to the total.
+          The tab is green at the threshold in Settings (3 by default), orange for 1 or 2
+          below that threshold, neutral otherwise, and has no indicator at zero.
+          Counts above 5 also appear in the tab title.</p>
+
+        <h2>CI and merge blockers</h2>
+        <p><strong>CI failed</strong> covers failed commit statuses or check runs, including
+          build, test and compliance checks. <strong>Merge conflict</strong> means the PR
+          conflicts with its target branch. <strong>Merge blocked</strong> identifies Zephyr
+          labels such as DNM, DNM (manifest), TSC, Architecture Review, dev-review and block: labels.
+          A failed Prevent Merging check with a blocking label is kept separate from CI failure;
+          both badges appear if other checks also fail.</p>
+        <p>CI unknown means checks are missing, unavailable or inconclusive, not that they pass.
+          Request errors appear as warnings. Public checks may be retried without the token
+          if its permissions deny access; those requests share GitHub's limit of 60 per hour
+          per public IP. Failures are not analyzed to distinguish code bugs from infrastructure
+          problems.</p>
+
+        <h2>Refresh and saved results</h2>
+        <p>Saved results appear immediately when you reopen the page, with their update time.
+          They may be stale. Automatic refresh runs while the page is visible and focused,
+          once 20 minutes have elapsed since the last successful refresh. Refresh fetches
+          immediately; after a failed attempt, automatic retries wait 20 minutes.
+          Without saved results, the first load fetches immediately.</p>
+
+        <h2>Limits and privacy</h2>
+        <p>These are attention signals, not proof that all feedback is answered or that your
+          approval is the only merge requirement. For your PRs, a later general author reply
+          acknowledges older thread feedback. General comments have no resolution state.
+          Large review histories may be incomplete; warnings identify incomplete assigned
+          review threads and searches capped at 1,000 results. Verify details on GitHub.</p>
+        <p>Each user connects with their own read-only token; no fork is needed. Tokens and
+          results stay in this browser profile, and tokens are sent only to api.github.com.
+          Anyone with access to the profile or a suitably privileged extension may read them.
+          Disconnect removes the saved token and results; it does not revoke the token on
+          GitHub. Set the token expiry date manually in Settings.</p>
+      </details>
     </main>
   </body>
 </html>
