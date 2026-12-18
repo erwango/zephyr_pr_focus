@@ -344,12 +344,14 @@ h1 {
 }
 
 .dashboard-help p,
-.dashboard-help ul {
+.dashboard-help ul,
+.dashboard-help ol {
   margin: 6px 0;
   max-width: 85ch;
 }
 
-.dashboard-help ul {
+.dashboard-help ul,
+.dashboard-help ol {
   padding-left: 20px;
 }
 

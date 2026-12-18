@@ -84,12 +84,12 @@
         <h2>Assigned buckets</h2>
         <ul>
           <li><strong>Reply:</strong> a comment or review thread may need your response.</li>
-          <li><strong>Approval:</strong> you reviewed the current commit, but may still need
+          <li><strong>Approval:</strong> you reviewed the current PR version, but may still need
             to approve.</li>
-          <li><strong>Awaiting approval:</strong> another reviewer approved the current commit;
+          <li><strong>Awaiting approval:</strong> another reviewer approved the current PR version;
             your assigned approval may still be needed.</li>
           <li><strong>Re-review:</strong> an assigned PR appears ready for review after
-            a commit change.</li>
+            a new PR revision.</li>
           <li><strong>Initial review:</strong> an assigned PR appears ready for your first review.</li>
         </ul>
         <p>A PR appears once, in its highest-priority matching bucket in the order above.
@@ -99,8 +99,9 @@
           collapsed and your choices are saved in this browser.</p>
 
         <h2>Updated and counts</h2>
-        <p><strong>Updated</strong> means a new comment or review by someone else, or a newer
-          head commit time, since the PR was first seen or last opened from its card.
+        <p><strong>Updated</strong> means a new comment or review by someone else, or a new
+          PR revision (based on its latest commit time), since the PR was first seen or
+          last opened from its card.
           Your own comments and reviews do not trigger it. Opening a card clears Updated;
           simply opening the dashboard does not. First-seen cards are not marked Updated.
           Metadata changes, edited comments and CI-only changes do not trigger Updated.</p>
@@ -112,7 +113,7 @@
           Counts above 5 also appear in the tab title.</p>
 
         <h2>CI and merge blockers</h2>
-        <p><strong>CI failed</strong> covers failed commit statuses or check runs, including
+        <p><strong>CI failed</strong> covers failed PR statuses or check runs, including
           build, test and compliance checks. <strong>Merge conflict</strong> means the PR
           conflicts with its target branch. <strong>Merge blocked</strong> identifies Zephyr
           labels such as DNM, DNM (manifest), TSC, Architecture Review, dev-review and block: labels.
@@ -130,6 +131,29 @@
           once 20 minutes have elapsed since the last successful refresh. Refresh fetches
           immediately; after a failed attempt, automatic retries wait 20 minutes.
           Without saved results, the first load fetches immediately.</p>
+
+        <h2>Generate and configure a token</h2>
+        <ol>
+          <li>Open GitHub <a href="https://github.com/settings/personal-access-tokens"
+              target="_blank" rel="noreferrer">Settings &gt; Developer settings &gt;
+              Personal access tokens &gt; Fine-grained tokens</a> and select
+            <strong>Generate new token</strong>.</li>
+          <li>Give it a name and choose an expiration date. Select
+            <strong>zephyrproject-rtos</strong> as the resource owner and
+            <strong>All repositories</strong> for repository access.</li>
+          <li>Under repository permissions, set <strong>Pull requests: Read-only</strong>
+            and <strong>Commit statuses: Read-only</strong>. Metadata read access is
+            automatic. No account permissions or write permissions are needed.
+            No Checks permission is needed for public PRs.</li>
+          <li>Generate the token and copy it before leaving GitHub; its value is shown only
+            once. Organization approval may be required before it can access the repositories.</li>
+          <li>Open this dashboard's Settings, paste the token into <strong>GitHub token</strong>
+            and select <strong>Connect</strong>. Enter the same expiration date in
+            <strong>Token expires</strong>; the dashboard cannot discover it automatically.</li>
+        </ol>
+        <p>Each teammate generates their own token. If the organization is not available as a
+          resource owner, check its token policy with an organization administrator.
+          Replace an expired token in Settings, and revoke an exposed token on GitHub.</p>
 
         <h2>Limits and privacy</h2>
         <p>These are attention signals, not proof that all feedback is answered or that your
