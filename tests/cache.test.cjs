@@ -69,7 +69,7 @@ function dashboard(updatedAt, fetch) {
   };
   vm.createContext(sandbox);
   vm.runInContext(`${source}
-globalThis.testDashboard = { start, disconnect, getPullRequests: () => latestPullRequests };`, sandbox);
+globalThis.testDashboard = { start, disconnect, renderPullRequests, getPullRequests: () => latestPullRequests };`, sandbox);
   return { app: sandbox.testDashboard, elements, values, getTimer: () => timer };
 }
 
@@ -100,4 +100,15 @@ test("stale results remain visible and failures retry after a delay", async () =
   assert.equal(elements.get("#count").textContent, "1");
   assert.equal(elements.get("#status-heading").textContent, "GitHub unavailable");
   assert.ok(getTimer().delay > 19 * 60 * 1000);
+});
+
+test("the assigned parent section is hidden only when it has no PRs", async () => {
+  const { app, elements } = dashboard(Date.now());
+  await app.start();
+  const pullRequests = app.getPullRequests();
+  assert.equal(elements.get("#assigned-section").hidden, false);
+  app.renderPullRequests(pullRequests.map((pullRequest) => ({ ...pullRequest, authored: true })));
+  assert.equal(elements.get("#assigned-section").hidden, true);
+  app.renderPullRequests(pullRequests);
+  assert.equal(elements.get("#assigned-section").hidden, false);
 });

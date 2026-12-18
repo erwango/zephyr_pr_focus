@@ -40,6 +40,8 @@ The Zephyr review bot's no-findings summary does not block this bucket.
 This is a review signal, not proof that your approval is the only merge requirement.
 Buckets can be collapsed; Initial review starts collapsed. Each user's choices
 are saved in the browser. Cards use compact spacing to reduce scrolling.
+Section headings separate assigned work from authored PRs. Assigned buckets
+are indented beneath their parent heading; the assigned section is hidden when empty.
 
 All authored PRs are shown separately, with assignees, approvers, target branch,
 milestone, merge-conflict state and CI status. Pending review threads,

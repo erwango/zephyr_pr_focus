@@ -133,10 +133,26 @@ h1 {
 }
 
 .dashboard-section h2 {
-  margin: 0 0 12px;
-  color: #536159;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 10px;
+  color: #17231d;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 750;
+}
+
+.dashboard-section h2::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+#assigned-pull-requests {
+  margin-left: 6px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
 }
 
 .assigned-bucket {

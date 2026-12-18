@@ -24,6 +24,7 @@ const ACTION_DESCRIPTIONS = {
 
 const elements = {
   dashboard: document.querySelector("#dashboard"),
+  assignedSection: document.querySelector("#assigned-section"),
   assignedList: document.querySelector("#assigned-pull-requests"),
   authoredList: document.querySelector("#authored-pull-requests"),
   count: document.querySelector("#count"),
@@ -749,6 +750,7 @@ function renderPullRequests(pullRequests) {
       return section;
     });
   elements.assignedList.replaceChildren(...buckets);
+  elements.assignedSection.hidden = assigned.length === 0;
   elements.authoredList.replaceChildren(...authored.map((pullRequest) => makePullRequestCard(pullRequest)));
   elements.count.textContent = String(actionableCount);
   elements.dashboard.hidden = false;
